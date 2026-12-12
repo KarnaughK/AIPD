@@ -38,13 +38,13 @@
 
 ## 仓库级验证
 
-只检查 manifest、必需文件、经验引用、本地路径、发布元数据、品牌迁移和 Skill dist 隔离：
+只检查 manifest、必需文件、经验引用、本地路径、发布元数据、品牌迁移和 Skill 隔离：
 
 ```bash
 node experience-assets/scripts/verify-assets.mjs
 ```
 
-发布前运行完整验证；它还会执行每个资产包声明的测试、依赖审计和 AIPD Skill build：
+发布前运行完整验证；它还会执行每个资产包声明的测试、依赖审计和 `aipd-skill/scripts/check-skills`：
 
 ```bash
 node experience-assets/scripts/verify-assets.mjs --full

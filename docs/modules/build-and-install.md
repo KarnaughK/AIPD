@@ -1,4 +1,4 @@
-# 构建与安装
+# 校验与安装
 
 AIPD 仓库本身不是打开即用的应用，而是一套完整 Skill 安装包。
 
@@ -25,7 +25,7 @@ AIPD 仓库本身不是打开即用的应用，而是一套完整 Skill 安装�
 # 修改完整包后只读校验
 ./aipd-skill/scripts/check-skills
 
-# 用户级安装到 ~/.agents/skills（Codex / Cursor / Grok 共用）
+# 用户级安装到 ~/.agents/skills（Codex / Cursor / Antigravity / Grok 等共用）
 ./aipd-skill/scripts/install-agents
 
 # 同一套复制到 ~/.claude/skills
@@ -53,7 +53,7 @@ Knowledge Schema v2 不提供运行时双读。仍使用 `_adoc/` 与 L1-L5 目�
 ## 仓库结构
 
 ```text
-AIPD-2/
+AIPD/
 ├── .agents/skills/    # AIPD 仓库级 Skill；直接加载，不进入公共安装
 ├── _aipd/             # AIPD 仓库自身的项目认知
 ├── experience-assets/ # 实践经验附带源码；不进入 Skill 安装包

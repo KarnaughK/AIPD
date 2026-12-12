@@ -14,7 +14,7 @@
 
 这条路径只要求你有一个会持续迭代的代码项目，以及能读写仓库的 Coding Agent。
 
-1. 让 Agent 按[构建与安装](modules/build-and-install.md)安装 AIPD。
+1. 让 Agent 按[校验与安装](modules/build-and-install.md)校验并安装 AIPD。
 2. 在目标项目调用 `/aipd-init`，按有没有代码完成第一次初始化。
 3. 用自然语言描述一个真实目标，让 `/aipd-case` 建立 Case Contract。
 4. 完成 Think / Design / Execute / Verify / Close。
@@ -57,7 +57,7 @@
 
 ### 一个目标怎么完成并恢复
 
-- [Case 与 Work Package](modules/case-and-step.md)：phase-first 生命周期、文件状态与目标包。
+- [Case 与 Work Package](modules/case-and-step.md)：产品 / 开发 Case 拆分、知识基线、phase-first 生命周期与目标包。
 - [Leader](modules/leader.md)：怎样显式提升一层，用一个 Mission 调度多个独立 Case 任务。
 - [Think](modules/think.md)：调研、实验、比较和回跳怎样留在当前 Case。
 - [Main / Child Agent](modules/clone-agents.md)：什么时候直接做，什么时候隔离或并发。
@@ -74,7 +74,7 @@
 
 - [上下文解耦](modules/context-decoupling.md)：局部自足、黑箱上移与 Decouple first, DRY later。
 - [AI 友好代码拓扑](modules/ai-friendly-code-topology.md)：横向基座、共享能力、纵向业务上下文和显式组合。
-- [构建与安装](modules/build-and-install.md)：源码、构建产物、平台安装和验证脚本。
+- [校验与安装](modules/build-and-install.md)：目录即产物、多宿主安装、magpie 分发、校验与旧版迁移脚本。
 
 ## 三类文档不要混用
 

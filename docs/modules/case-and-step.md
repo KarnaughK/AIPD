@@ -118,7 +118,7 @@ Goal Mode 不改变 Case Contract、phase、Work Package 或验收标准，也�
 
 `/aipd-case` 负责创建、恢复、推进、验收和关闭 Case，并按 Current Phase 渐进加载说明。
 
-旧 `aipd-case-create`、`aipd-case-run`、`aipd-case-archive` 已合并，不再作为独立 Skill 构建。
+旧 `aipd-case-create`、`aipd-case-run`、`aipd-case-archive` 已合并，不再作为独立 Skill 分发。
 
 ## 恢复链路
 

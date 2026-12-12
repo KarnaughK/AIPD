@@ -7,22 +7,22 @@
 你需要：
 
 - 一个会继续迭代的代码项目。
-- 能读写仓库并支持 Skill 的 Codex 环境。
+- 能读写仓库并支持 Skill 的 Coding Agent 环境（如 Codex、Antigravity、Cursor、Claude Code 等）。
 - 一个范围可控、完成后能验证的真实目标。
 
 第一次不要选“重构整个系统”。更合适的是：增加一条业务规则、完成一个小功能、修复一个跨文件问题，或更新一组有明确读者的文档。
 
-## 1. 安装 AIPD
+## 1. 校验并安装 AIPD
 
-用 Agent 打开 AIPD 仓库并说：
+AIPD 公共 Skill 现已采用“目录即产物”，没有单独的 `build` 或 `dist/` 步骤。用 Agent 打开 AIPD 仓库并说：
 
 ```text
 请先读取 AGENTS.md、_aipd/index.md 和 _aipd/map.md，
-确认当前平台和安装边界，然后构建 AIPD。
-构建完成后先告诉我将安装到哪里，等我确认再安装。
+确认当前宿主和安装边界，然后运行只读校验 check-skills。
+校验通过后先告诉我将安装到哪里，等我确认再安装。
 ```
 
-为什么要停在安装确认：build 只产生仓库内构建产物；install 会改写用户级或项目级 Agent 环境。
+为什么要停在安装确认：`check-skills` 只做仓库内只读校验；`install-agents` / `install-claude` 会改写用户级 Agent 环境。如果你使用 `magpie` 管理 Skill，也可按[校验与安装](../modules/build-and-install.md)通过远端同步更新。
 
 ## 2. 初始化目标项目
 
@@ -82,9 +82,10 @@ _aipd/update-log.md
 
 Codex 上的 Leader 还有一条自动续跑：开出独立 Case 任务后，要先写下正在等哪个任务，再给自己这条 Leader 对话开或确认绑 Mission 的 goal，然后等到执行层干完。这不是给 Case 任务自动开 goal。
 
-检查 `case.md` 顶部的 Case Contract：
+检查 `case.md` 顶部的 Case Contract 与知识基线：
 
-- 目标是否是一个短周期结果。
+- 目标是否是一个短周期结果；若涉及代码落地，是否清楚当前是产品 Case（`cN`）还是开发 Case（`cN_dev`）。
+- 知识基线是否先按 `_aipd/map.md` 命中相关模块，写清既有规则与已否决方向对本次的影响。
 - 要做 / 不做是否足以阻止顺手扩张。
 - 完成标准是否能用证据判断。
 - 上下文索引是否命中当前任务必要的 Knowledge、SOP、README 和代码，而不是全量扫描。

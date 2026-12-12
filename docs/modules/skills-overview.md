@@ -1,14 +1,14 @@
 # Skill 概览
 
-AIPD 当前构建九个面向普通项目的公共 Skill。它们不是彼此孤立的对象，而是围绕“主导项目、进入项目、完成目标、维护记忆和处理专用协作”分工。另有一个只在 AIPD 源码仓库内可见的仓库级 `aipd-learn`，负责框架自迭代。
+AIPD 当前提供九个面向普通项目的公共 Skill。它们不是彼此孤立的对象，而是围绕“主导项目、进入项目、完成目标、维护记忆和处理专用协作”分工。另有一个只在 AIPD 源码仓库内可见的仓库级 `aipd-learn`，负责框架自迭代。
 
-九个公共 Skill 的源码位于 `aipd-skill/skills/`；构建后默认生成 Codex 可安装产物。仓库级 Learn 的源码位于 `.agents/skills/aipd-learn/`。平台无关能力与扩展边界仍以 `aipd-skill/platforms/` 和构建脚本为准。
+九个公共 Skill 位于 `aipd-skill/skills/`，目录即完整安装包，安装即复制，不再经过中间 `build` / `dist` 层；宿主差异通过包内按需文件（`runtime/`、`agent-guide/`）提供。仓库级 Learn 位于 `.agents/skills/aipd-learn/`，Codex custom agent 配置位于 `aipd-skill/platforms/codex/agents/`。
 
 ## 显式主导层
 
 | Skill | 触发场景 | 主要结果 |
 |---|---|---|
-| `aipd-leader` | 用户主动调用 `$aipd-leader`，希望由 AI 承担项目推进、探索与跨 Case 协调 | 一个 active Mission；Codex 上每个 Case 一条独立 Agent 线程；Leader 总验收 |
+| `aipd-leader` | 用户主动调用 `$aipd-leader`，希望由 AI 承担项目推进、探索与跨 Case 协调 | 一个 active Mission；按当前宿主（Codex / Antigravity / Cursor / 通用同类宿主）为每个 Case 调度独立执行会话；Leader 总验收 |
 
 Leader 是可选的上一层，不是普通 AIPD 的默认入口。自然语言提到 Leader、任务很复杂或存在多个 Case 都不会自动启动它。用户说「目标模式 / goal 模式」时也不自动启动 Leader：已经显式调用过的 Leader 对话把它绑到当前 Mission，默认执行对话把它交给 `aipd-case`。
 
@@ -17,7 +17,7 @@ Leader 是可选的上一层，不是普通 AIPD 的默认入口。自然语言�
 | Skill | 触发场景 | 主要结果 |
 |---|---|---|
 | `aipd-init` | 把 AIPD 装进还没有工作区的项目 | 空项目走方向 / 痛点；有代码则扫仓库并补 map 与 Core / Product / Engineering 索引 |
-| `aipd-case` | 创建、恢复、推进、验收或关闭短周期目标 | Case Contract / Think / Design / Execute / Verify / Close 闭环 |
+| `aipd-case` | 创建、恢复、推进、验收或关闭短周期目标 | 知识基线、产品 / 开发 Case 拆分与 Contract / Think / Design / Execute / Verify / Close 闭环 |
 | `aipd-weave` | 完成事项产生了稳定新知识 | 判断并回写五类 Knowledge、map 或局部 README |
 
 ## 认知维护
@@ -43,19 +43,19 @@ Weave 面向当前项目的稳定认知；Update 面向项目里的 AIPD 结构�
 |---|---|---|
 | `aipd-learn` | 已回到 AIPD 源码仓库，要从当前对话、外部 transcript、Case 或用户反馈迭代框架 | 诊断框架行为；用户确认后修改 AIPD Skill、模板、Agent 规则、项目认知或实践经验库 |
 
-`aipd-learn` 的事实源是 `.agents/skills/aipd-learn/`。它不进入 `aipd-skill/skills/`、公共 dist、用户级安装或业务项目级安装。外部项目中的 AIPD 框架反馈需要先带回源码仓库；项目自身知识仍使用该项目的 `aipd-weave`。
+`aipd-learn` 的事实源是 `.agents/skills/aipd-learn/`。它不进入 `aipd-skill/skills/`、用户级安装或业务项目级安装。外部项目中的 AIPD 框架反馈需要先带回源码仓库；项目自身知识仍使用该项目的 `aipd-weave`。
 
-因此这里共有十个用户可见入口，但公共构建集合仍是九个 Skill；Learn 是第十个、且只属于 AIPD 源码仓库。
+因此这里共有十个用户可见入口，但公共安装集合仍是九个 Skill；Learn 是第十个、且只属于 AIPD 源码仓库。
 
 ## 常见组合
 
 ### 让 AI 主导一个项目 Mission
 
 ```text
-用户把当前任务设置为 gpt-5.6-sol / max / Fast
+按当前宿主准备好 Leader 配置（如 Codex 配高档模型，Antigravity 等记在 _aipd/leader/）
 -> 显式调用 $aipd-leader
 -> Leader 澄清并记录一个 active Mission
--> 每个 Case 直接创建 gpt-5.6-sol / high / Fast 的独立 Codex 线程
+-> 按当前宿主 runtime/{host}.md 为每个 Case 创建独立执行会话（Codex / Antigravity / Cursor / 通用同类宿主）
 -> Case task 使用 $aipd-case 完成闭环
 -> Leader 跨 Case 协调并做 Mission 总验收
 ```
@@ -118,7 +118,7 @@ $aipd-learn
 Case Contract -> Think -> Design -> Execute -> Verify -> Close
 ```
 
-旧 `aipd-case-create`、`aipd-case-run`、`aipd-case-archive` 已合并，不再构建。
+旧 `aipd-case-create`、`aipd-case-run`、`aipd-case-archive` 已合并，不再作为独立 Skill 分发。
 
 ## Skill 之外的支撑能力
 
@@ -130,14 +130,14 @@ Case Contract -> Think -> Design -> Execute -> Verify -> Close
 - **经验源码资产**：根级 `experience-assets/` 保存只靠文字不足以可靠复用的可验证实现，不随 Skill 打包。
 - **SOP**：`_aipd/sop/` 收纳以 Agent 为运行时的可重复项目动作；SOP 不是单纯脚本或知识条目。
 
-## 源码与产物
+## 完整包与目录
 
 要修改 Skill 行为，先从项目认知路由到：
 
 ```text
 aipd-skill/skills/{skill}/SKILL.md
 .agents/skills/aipd-learn/SKILL.md       # 仅 AIPD 源码仓库
-aipd-skill/skills/
+aipd-skill/shared/                       # catalog.json 与 project-state.md 原稿
 aipd-skill/platforms/
 aipd-skill/scripts/
 ```

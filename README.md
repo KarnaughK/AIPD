@@ -8,9 +8,9 @@
 - **当前任务状态**：目标、已确认结论、真实进度和下一步。
 - **已验证经验**：哪些方案有效，哪些坑不必再踩一次。
 
-这些能被维护、读取和继续更新的内容，就是项目记忆。AIPD 是一套面向 AI 协作的软件开发框架：它不替代 Codex，也不保证 Agent 永不出错；它让 Agent 少一些重新解释和猜测，让每轮完成的工作成为下一轮的起点。
+这些能被维护、读取和继续更新的内容，就是项目记忆。AIPD 是一套面向 AI 协作的软件开发框架：它不替代 Codex、Antigravity、Cursor 或 Claude Code 等 Coding Agent，也不保证 Agent 永不出错；它让 Agent 少一些重新解释和猜测，让每轮完成的工作成为下一轮的起点。
 
-[五分钟开始](#五分钟开始) · [完整学习路径](docs/README.md) · [Skill 循环](#九个公共-skill一套循环) · [构建与安装](docs/modules/build-and-install.md)
+[五分钟开始](#五分钟开始) · [完整学习路径](docs/README.md) · [Skill 循环](#九个公共-skill一套循环) · [校验与安装](docs/modules/build-and-install.md)
 
 ## 没有 AIPD 时，项目会怎样失忆
 
@@ -73,7 +73,7 @@ AIPD 当前是一套完整 Skill 安装包，不是双击即用的应用。目�
 ./aipd-skill/scripts/install-agents
 ```
 
-`check-skills` 只读校验完整包。`install-agents` 把同一棵树复制到 `~/.agents/skills`。安装会改写 Agent 运行环境，只应在你明确确认后执行；Claude 另拷和冲突提示见[构建与安装](docs/modules/build-and-install.md)。
+`check-skills` 只读校验完整包。`install-agents` 把同一棵树复制到 `~/.agents/skills`。安装会改写 Agent 运行环境，只应在你明确确认后执行；Claude 另拷、magpie 分发和冲突提示见[校验与安装](docs/modules/build-and-install.md)。
 
 如果你更希望交给 Agent 完成，也可以打开本仓库，要求它先读 `AGENTS.md`、`_aipd/index.md` 和 `_aipd/map.md`，跑 `check-skills` 后再询问你是否 install。
 
@@ -98,7 +98,7 @@ AIPD 当前是一套完整 Skill 安装包，不是双击即用的应用。目�
 先确认边界和风险，再完成实现、验证和归档。
 ```
 
-Agent 会把目标、要做、不做、验收标准和上下文索引写进 Case Contract；需要调研时进入 Think，需要固化方案时进入 Design，执行完成后再 Verify 和 Close。
+Agent 会先查 `_aipd/map.md` 建立知识基线，再把目标、要做、不做、验收标准和上下文索引写进 Case Contract；按需要拆分产品 Case（`cN`）与开发 Case（`cN_dev`），需要调研时进入 Think，需要固化方案时进入 Design，执行完成后再 Verify 和 Close。
 
 ### 4. 用 `/aipd-weave` 留下已验证经验
 
@@ -137,7 +137,9 @@ Case Contract -> Think -> Design -> Execute -> Verify -> Close
 - **Verify** 用证据检查目标和设计护栏，而不是只看“代码已经改了”。
 - **Close** 收束结果、风险和知识回写候选。
 
-平台 Goal Mode 可以让 Agent 在已绑定 Case 的范围内自主通过内部 Gate，但不会改变 Case 本体，也不会绕过安装、发布、删除等外部副作用边界。
+涉及代码落地的目标可以拆为**产品 Case（`cN`）**和**开发 Case（`cN_dev`）**：前者负责澄清需求、demo 验证和验收用户动作，后者负责架构分析、按规范实现和可运行检查；动手前都会先查 `_aipd/map.md` 建立知识基线，避免遗忘既有规则或已否决方案。
+
+平台 Goal Mode 按本对话身份绑定（默认执行层绑当前 Case，显式 Leader 绑当前 Mission），可以让 Agent 在契约边界内自主通过内部 Gate，但不会改变 Case 本体，也不会绕过安装、发布、删除等外部副作用边界。
 
 ### 3. 项目会从完成的工作里学习
 
@@ -156,13 +158,13 @@ Case Contract -> Think -> Design -> Execute -> Verify -> Close
 
 ## 九个公共 Skill，一套循环
 
-公共 build、dist 和 install 集合里**正好只有下面九个 Skill**。它们按使用时机分组，不是九步固定流水线。
+公共安装包（`aipd-skill/skills/`）和用户级 install 集合里**正好只有下面九个 Skill**。它们按使用时机分组，不是九步固定流水线。
 
 ### 显式主导层
 
 | Skill | 什么时候用 | 结果 |
 |---|---|---|
-| `$aipd-leader` | 希望把当前对话提升为项目 Leader，由它探索方向并调度多个 Case | 一个 active Mission；Codex 上每个 Case 直接开一条独立 Agent 线程；Leader 负责总验收 |
+| `$aipd-leader` | 希望把当前对话提升为项目 Leader，由它探索方向并调度多个 Case | 一个 active Mission；按当前宿主（Codex / Antigravity / Cursor / 通用同类宿主）为每个 Case 调度独立执行会话；Leader 负责总验收 |
 
 Leader 绝不自动启动。普通 AIPD 仍从 Case 执行层开始；只有用户主动调用 `$aipd-leader`，当前对话才承担项目主导职责。Leader 可以在已确认的 Mission 内协调 Case 任务，但不会扩大安装、发布、删除、付费或远端写入权限。当前 Agent 平台的目标模式 / goal 模式跟这条对话的身份走：Leader 对话绑 Mission，普通执行对话绑当前 Case。
 
@@ -199,7 +201,7 @@ Leader 绝不自动启动。普通 AIPD 仍从 Case 执行层开始；只有用�
 |---|---|---|
 | `$aipd-learn` | 仅在 AIPD 源码仓库内，让框架吸收真实协作经验 | 诊断 transcript、Case 或用户反馈；确认后回写 AIPD 自身 |
 
-`aipd-learn` 位于 `.agents/skills/aipd-learn/`，由 Codex 在这个仓库内直接发现。它是 AIPD 自身的框架迭代入口，**不是第十个公共 Skill**：不进入 `aipd-skill/skills/`、build、dist、用户级安装或业务项目。外部项目的框架反馈应带回 AIPD 源码仓库处理；业务项目自己的知识回写使用 `/aipd-weave`。
+`aipd-learn` 位于 `.agents/skills/aipd-learn/`，由支持项目级 Skill 的 Coding Agent（如 Codex、Antigravity 等）在这个仓库内直接发现。它是 AIPD 自身的框架迭代入口，**不是第十个公共 Skill**：不进入 `aipd-skill/skills/`、用户级安装或业务项目。外部项目的框架反馈应带回 AIPD 源码仓库处理；业务项目自己的知识回写使用 `/aipd-weave`。
 
 ## 四个核心判断
 
@@ -256,7 +258,7 @@ AIPD 可能太重：
 - **想先完成一次**：读[第一次完整使用 AIPD](docs/guide/06-first-complete-flow.md)。
 - **想系统理解**：从[为什么 Agent Coding 需要项目记忆](docs/guide/01-from-vibe-coding-to-agent-coding.md)开始六章学习路径。
 - **正在工作中查能力**：进入[学习文档索引](docs/README.md)的“按问题查阅”。
-- **要维护 AIPD 源码**：先读[构建与安装](docs/modules/build-and-install.md)，再从项目 `_aipd/map.md` 路由到当前 Skill、平台与脚本入口。
+- **要维护 AIPD 源码**：先读[校验与安装](docs/modules/build-and-install.md)和 [Skill 维护者入口](aipd-skill/README.md)，再从项目 `_aipd/map.md` 路由到当前 Skill、平台与脚本入口。
 
 ## 仓库结构
 
@@ -268,7 +270,7 @@ AIPD/
 ├── _aipd/             # 本项目工作区：Knowledge、Map、Case、SOP、OKR、Inbox 等
 ├── .agents/skills/
 │   └── aipd-learn/    # 仓库级框架自迭代；不进入公共安装
-├── aipd-skill/        # 九个公共 Skill 的源码、平台适配、脚本与构建产物
+├── aipd-skill/        # 九个公共 Skill 完整安装包、shared 原稿、平台适配与校验安装脚本
 └── experience-assets/ # 可验证的实践经验源码；不随 Skill 安装
 ```
 

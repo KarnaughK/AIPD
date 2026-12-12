@@ -48,7 +48,7 @@ Schema 迁移和 AIPD Update 是两件不同的事：迁移器只改变旧工作
 
 它不写 `aipdVersion`，也不代表项目已经应用当前发布。迁移完成后必须继续 Update。
 
-源码仓库中的命令和完整拒绝边界见[构建与安装](build-and-install.md#旧项目一次性迁移)。安装后的 `aipd-init` Skill 也会随包携带同一脚本，Agent 不需要依赖 AIPD 源码 checkout。
+源码仓库中的命令和完整拒绝边界见[校验与安装](build-and-install.md#旧项目一次性迁移)。安装后的 `aipd-init` Skill 也会随包携带同一脚本，Agent 不需要依赖 AIPD 源码 checkout。
 
 ## Update 怎样工作
 
