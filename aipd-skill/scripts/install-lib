@@ -15,7 +15,9 @@ aipd_public_skills() {
         aipd-okr \
         aipd-mermaid \
         aipd-weave \
-        aipd-git-push
+        aipd-git-push \
+        aipd-orcabot-init \
+        aipd-orcabot-brief
 }
 
 aipd_known_skill_dirs() {

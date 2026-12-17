@@ -1,6 +1,6 @@
 # AIPD Skill 源码目录
 
-`aipd-skill/` 维护九个公共 Skill 的完整安装包。目录即产物，安装即复制。仓库级 `aipd-learn` 在根目录 `.agents/skills/`，不进这里，也不进用户级安装。
+`aipd-skill/` 维护十一个公共 Skill 的完整安装包。目录即产物，安装即复制。仓库级 `aipd-learn` 在根目录 `.agents/skills/`，不进这里，也不进用户级安装。
 
 它不是项目 `_aipd/` 工作区：这里定义 AIPD 怎样运行，`_aipd/` 保存某个具体项目的 Knowledge、Map、SOP、Case、OKR 和 Inbox。
 
@@ -8,7 +8,7 @@
 
 ```text
 aipd-skill/
-├── skills/      # 九个完整安装包；打开即装出去的形态
+├── skills/      # 十一个完整安装包；打开即装出去的形态
 ├── shared/      # 只放 catalog.json 与 project-state.md 原稿
 ├── scripts/     # install-agents、install-claude、check-skills
 └── platforms/codex/agents/  # custom agent toml；本树不装不删
@@ -18,7 +18,7 @@ aipd-skill/
 
 ## 完整包
 
-九个公共 Skill：
+十一个公共 Skill：
 
 | Skill | 职责 |
 |---|---|
@@ -31,10 +31,12 @@ aipd-skill/
 | `aipd-okr` | 管理飞书 OKR 并压缩成主 Agent 可用上下文 |
 | `aipd-mermaid` | 创建、修改、评审和按需渲染 Mermaid 图 |
 | `aipd-git-push` | 检查并推送当前分支，不自动 add / commit / merge / rebase |
+| `aipd-orcabot-init` | 初始化或升级单个 Orca Bot 的双窗调度 `SOUL.md` 宪法与后台 `调度中枢` 子 Chat（独立于项目 `_aipd/`） |
+| `aipd-orcabot-brief` | 前台拍板后由后台异步打包 Worker 读对话原文转译为 5 段标准任务包并直投目标 Bot 的 `调度中枢` |
 
 运行时只读当前 Skill 包。有平台差异的 Skill 在 `SKILL.md` 末尾列包内按需文件；Agent 按当前对话宿主只读那一份。
 
-`shared/` 只给人和校验用，安装不复制，运行时不读。八个包各留 catalog / project-state 副本；`aipd-git-push` 不带。`aipd-init` 与 `aipd-update` 的模板各留一份，不上移 shared。
+`shared/` 只给人和校验用，安装不复制，运行时不读。八个包各留 catalog / project-state 副本；`aipd-git-push`、`aipd-orcabot-init`、`aipd-orcabot-brief` 不带。`aipd-init` 与 `aipd-update` 的模板各留一份，不上移 shared。
 
 ## `scripts/`
 
@@ -42,7 +44,7 @@ aipd-skill/
 |---|---|
 | `install-agents` | 复制 `skills/*` → `~/.agents/skills`。扫描已知目录，提示多份和旧名 `aipd`，不 rm |
 | `install-claude` | 同一套 → `~/.claude/skills`，同样只提示 |
-| `check-skills` | 总验收：九个完整包、Learn 隔离、八个副本与 shared 一致、Leader/Case 按需文件、安装入口、release bundle、migrator fixture |
+| `check-skills` | 总验收：十一个完整包、Learn 隔离、八个副本与 shared 一致、Leader/Case 按需文件、安装入口、release bundle、migrator fixture |
 | `check-release-bundle` | 只读校验 release catalog、连续 records、current authority |
 | `check-release-bundle-fixtures` | 隔离 fixture 验证版本选择与异常拒绝 |
 | `check-schema-migrator` | 调包内 `skills/aipd-init/scripts/migrate-project-schema` |
