@@ -32,7 +32,7 @@ aipd-skill/
 | `aipd-mermaid` | 创建、修改、评审和按需渲染 Mermaid 图 |
 | `aipd-git-push` | 检查并推送当前分支，不自动 add / commit / merge / rebase |
 | `aipd-orcabot-init` | 初始化或升级单个 Orca Bot 的双窗调度 `SOUL.md` 宪法与后台 `调度中枢` 子 Chat（独立于项目 `_aipd/`） |
-| `aipd-orcabot-brief` | 前台拍板后由后台异步打包 Worker 读对话原文转译为 5 段标准任务包并直投目标 Bot 的 `调度中枢` |
+| `aipd-orcabot-brief` | 前台拍板后由后台异步打包 Worker 读对话原文转译为 5 段标准任务包、落盘 `~/.orca/briefs/<brief_id>/brief.md` 并向 Home 回传 4 行指针回执 |
 
 运行时只读当前 Skill 包。有平台差异的 Skill 在 `SKILL.md` 末尾列包内按需文件；Agent 按当前对话宿主只读那一份。
 
