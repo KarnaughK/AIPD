@@ -22,7 +22,7 @@ allowed-tools:
 ```text
 人类 ──▶ 前台 Home（纯对人聊天 / 可随时 new-chat 重置 / 陪聊查资料挖隐含前提 / 不挂一堆 Worker）
             │
-            │ Step 1：拍板后照抄固定 2 行强绑契约，起 medium 打包 Worker
+            │ Step 1：拍板后照抄固定 2 行强绑契约，起 HE High 打包 Worker
             ▼
          后台打包 Worker（按 aipd-orcabot-brief 读 transcript 原文 → 落盘 ~/.orca/briefs/<brief_id>/brief.md）
             │
@@ -37,7 +37,7 @@ allowed-tools:
             │ Step 3：围绕同一个 brief_id 跑全链路
             ├──▶ 读取 <brief_path> → 建 Item
             ├──▶ 派施工 Worker（仅传 brief_id 与 brief_path，零大段显性重复）
-            └──▶ 派独立空白隔离验收 Worker（传 brief_id 与 brief_path → 报告落盘 ~/.orca/briefs/<brief_id>/qa.md）
+            └──▶ 按风险分级验收（自检 / 确定性检查 / 需要时派空白隔离验收 Worker → 报告落盘 ~/.orca/briefs/<brief_id>/qa.md）
 ```
 
 ## 执行模式选择
@@ -58,11 +58,12 @@ allowed-tools:
 - **Bot 名称**：用 `orca bot list --json` 核对显示名与寻址名，用 Bot ID 对照实际目录（目录名可能不同）。已有业务正文先切入模式二，只读巡检。仅有目录但未注册时，单列报告，勿自行重建。
 - **单一业务定位**：这个 Bot 只负责哪一类事情，不越权管哪些事。
 - **专属业务红线**：禁止修改的目录/环境、外发动作限制、费用/额度审批门槛。
-- **公共非代码工作目录**：纯调研、文档、运维或打包类 Worker 默认复用的公共工作目录（**不可设为 Bot 自己的 `~/.orca/bots/<实际目录名>` 主目录**，避免与 `Home` 平级污染侧边栏）。
+- **项目绑定与派工目录**：在 Bot 所在机器按 Bot ID 只读核对当前绑定的 `projectId`。列表未展示时查宿主当前配置，不能从 `linked`、知识入口、历史派工或工作区挂在谁名下推断绑定。
+- 用目标机器的 `orca project setups --json` 按项目 ID 匹配仓库，再用 `orca worktree ps --json` 和 `orca worktree show --worktree <selector> --json` 核对工作区、真实路径与归属。跨机查询显式指定各自的 `--environment`，不跨机套用路径或 ID。多项目列明各自适用任务。未绑定、未核实、冲突或无法唯一选定时，列出例外并暂停相关派工，不自行绑定或指定公共目录。
 
 ### 第二步：核实宿主与集中路由，再设置默认值
 
-在 Bot 所在机器执行。先核对注册的 Bot、Agent、模型和支持的 effort，确认目标 Bot 的 agent 已是 `antigravity`。缺失或不匹配就报告差异，暂停该 Bot 的设置和派工，不猜 ID 或改写宿主配置文件。
+在 Bot 所在机器执行。先核对注册的 Bot、Agent、模型和支持的 effort；新建 Bot 统一以 `antigravity` 为默认宿主、`gemini-helium / high` 为默认模型。宿主每个 Bot 只有一套新会话默认值（不区分 `Home` 与 `调度中枢`），若因明确授权需要分角色使用其他宿主/模型，按宿主实际支持与授权逐窗核验，不强行覆盖。缺失或不匹配就报告差异，暂停该 Bot 的设置和派工，不猜 ID 或改写宿主配置文件。
 
 ```bash
 orca bot list --json
@@ -72,9 +73,10 @@ orca agent models --agent codex --json
 cat ~/.orca/model-routing.md
 ```
 
-- Home 与调度中枢共用 Bot 默认值 `antigravity / gemini-helium / high`。Worker 用 `codex / gpt-6.3-astra`。按集中表核对 brief 打包与清单采集为 medium、方案已定的常规施工为 high、关键调研与独立空白验收为 xhigh。全线不开 fast，不设 priority，默认不用 max 或 ultra。
+- 所有 Bot 的 `Home` 与 `调度中枢` 统一默认使用 `antigravity / gemini-helium / high`；宿主每个 Bot 只有一套新会话默认值（修改可能联动同提供方已有会话），不设默认保留 6.3 的 `Home` 特例。若经用户明确授权、某 Bot 需分角色使用不同模型，不能只改或只看 Bot 默认值，必须先评估对同提供方已有会话的联动影响，再按窗口逐一核验实际设置与待切换目标；未来新建另一角色窗须显式指定模型与档位，不依赖 Bot 默认值。
+- Worker 按本机 `~/.orca/model-routing.md` 启动定档：HE High（`antigravity / gemini-helium / high`）主做打包、资料与数据采集、浏览器操作、巡检、常规配置、项目梳理、既有页面批量开发、契约已明确的后端/CRUD/一般业务实现、常规修复、单测、构建和文档（多源复杂对照可用 HE XHigh，减少 6.3 Medium）；6.3 High/XHigh（`codex / gpt-6.3-astra`）主做架构、数据库、契约、产品机制、关键取舍、核心工程、原创视觉动效、深度调研主控与疑难定位；Neon（`gemini-4-neon`）按需提供独立意见。全线不开 fast，不设 priority（保留 Codex Fast 关闭状态，按宿主实际支持核验），默认不用 max，Ultra 须事先同意。
 - 若本机路由表缺失、不可读或口径不符，先报告。获授权后从已确认的机器同步原文并比对 SHA256，验证前暂停派工。完整表只放在 `~/.orca/model-routing.md`，不复制进 SOUL、Memory 或 brief Skill。
-- 新建初始化或已获授权的拉齐才执行下列设置。将 `<bot-name>` 换成实际显示名，保留引号。核对回执的 `result.bot.agent`、`launch.model` 与 `launch.options.effort`。设置的是新会话默认值，不主动切换既有会话，也不宣称它们已切换。
+- 新建初始化或已获授权的拉齐才执行下列设置。将 `<bot-name>` 换成实际显示名，保留引号。核对回执的 `result.bot.agent`、`launch.model` 与 `launch.options.effort`。该命令只设置宿主唯一的 Bot 新会话默认值（修改可能联动同提供方已有会话），不能代替分角色逐窗核验；执行前须先评估联动影响，执行后按 `Home` 与 `调度中枢` 逐窗核验实际设置、待切换目标和新窗默认，防旧值回写。不主动强停或切换既有运行中会话；运行中的 `调度中枢` 仅在安全轮次边界切换并回读确认后才认定生效。
 
 ```bash
 orca bot set --bot "<bot-name>" --model gemini-helium --effort high --json
@@ -85,17 +87,19 @@ orca bot set --bot "<bot-name>" --model gemini-helium --effort high --json
 检查目标文件 `~/.orca/bots/<实际目录名>/SOUL.md`：
 
 - 若文件已存在且已有业务内容，切入**模式二**做保护性合并，禁止粗暴整文件覆盖。
-- 若为新建，基于下方「统一 `SOUL.md` 宪法模板（v2）」生成文件，填实 Bot 定位、专属红线、公共工作目录，保留第 4 节两行路由指针和顶部版本标 `<!-- orcabot-constitution: v2 -->`。
+- 若为新建，基于下方「统一 `SOUL.md` 宪法模板（v2）」生成文件，填实 Bot 定位、专属红线、核实的项目与工作区或待确认例外，保留第 4 节路由原则与集中表指针和顶部版本标 `<!-- orcabot-constitution: v2 -->`。
 
 ### 第四步：检查并建立后台 `调度中枢` 子 Chat
 
-先检查该 Bot 是否已有活跃的 `调度中枢` 子 Chat：
+先按身份检查该 Bot 是否已有活跃的 `调度中枢` 子 Chat（兼容已核实的带前缀标题，如 `K: 调度中枢`；不以历史已关闭窗冒充）：
 
 ```bash
 orca bot chats --bot "<bot-name>" --json
 ```
 
-若不存在标题为 `调度中枢` 的活跃子 Chat，执行以下命令自动创建并初始化：
+若已存在现役 `调度中枢`，直接复用其 `--chat <id>`。若不存在，先核实该 Bot 唯一新会话默认值与目标中枢模型/档位是否一致（注意 `orca orchestration send` 无 `--agent`/`--model`/`--effort` 参数，`--chat new` 会直接沿用 Bot 默认值）：
+
+- **仅当默认值与目标中枢模型/档位完全一致且建窗已获授权时**，才可执行以下命令自动创建并初始化（创建后回读该窗实际模型/档位）：
 
 ```bash
 orca orchestration send \
@@ -103,12 +107,14 @@ orca orchestration send \
   --chat new \
   --type handoff \
   --subject '调度中枢' \
-  --body '初始化本 Bot 的后台无状态「调度中枢」子 Chat。后续所有来自前台 Home 拍板后经 [ORCA_DISPATCH] 转发的 brief_id / brief_path 指针，以及巡检发现的真实故障单，均统一投递至此。收到 [ORCA_DISPATCH] 后请直接读取 brief_path 落盘任务包、建 Item。每次派工前读取本机 ~/.orca/model-routing.md，按表启动施工 Worker，施工后另派全新独立空白隔离验收 Worker 将验收报告落盘至同目录 qa.md。'
+  --body '初始化本 Bot 的后台无状态「调度中枢」子 Chat。后续所有来自前台 Home 拍板后经 [ORCA_DISPATCH] 转发的 brief_id / brief_path 指针，以及巡检发现的真实故障单，均统一投递至此。收到 [ORCA_DISPATCH] 后请直接读取 brief_path 落盘任务包、建 Item。按 SOUL 第 5 节核实任务所属项目、工作区和受验版本，归属不明先停。每次派工前读取本机 ~/.orca/model-routing.md，按工作性质与风险选档启动施工 Worker；按 SOUL 第 3 节执行分级验收与两轮止损，需要独立验收时另派全新独立空白隔离验收 Worker 将验收报告落盘至同目录 qa.md。'
 ```
+
+- **分角色（Bot 默认 ≠ 目标中枢）或默认值未核实时，禁止直接 `send --chat new`**：应先通过支持显式选型的宿主入口建窗并回读实际模型/档位，再按 `--chat <id>` 投递上述初始化内容；若当前无此安全显式选型能力，则报告缺口、暂停建窗与投递，禁止为建窗批量修改 Bot 默认值。
 
 ### 第五步：输出初始化结果
 
-向用户回报：`SOUL.md` 写入路径、当前宪法版本（`v2`）、宿主默认值与本机路由表核验结果、`调度中枢` 子 Chat 状态（新建或复用）。
+向用户回报：`SOUL.md` 写入路径、当前宪法版本（`v2`）、项目绑定与派工目录或例外、Bot 新会话默认值与 `Home`/`调度中枢` 逐窗核验结果、本机路由表核验结果、`调度中枢` 子 Chat 状态（新建或复用）。
 
 ---
 
@@ -117,30 +123,33 @@ orca orchestration send \
 ### 第一步：扫描本机全部存量 Bot
 
 1. 只读执行模式一步骤二的探测命令，禁止执行 `bot set`。对照注册列表与 `~/.orca/bots/*/SOUL.md`（若目录不存在或无 Bot，直接说明并询问是否改为新建）。
-2. 逐一核对 Bot 的宿主默认值（列表未展示的字段用只读配置核实，无法读取则标未核实，禁止用设置命令代替巡检）、本机路由表、`SOUL.md`、`MEMORY.md` 与子 Chat 状态。即使版本标为 v2 也检查以下内容：
+2. 宿主每个 Bot 只有一套新会话默认值，修改可能联动同提供方已有会话，不得仅看 Bot 默认值推断双窗一致。逐一核对 Bot 的实际 Home、现役 `调度中枢`（历史已关闭窗不计入现役，缺窗单列）、各自待切换目标与新窗默认值（列表未展示的字段用只读配置核实，无法读取则标未核实，禁止用设置命令代替巡检）、本机路由表、`SOUL.md`、`MEMORY.md` 与子 Chat 状态。即使版本标为 v2 也检查以下内容：
    - 是否包含宪法版本标 `<!-- orcabot-constitution: vN -->` 及版本号是否落后于 `v2`（若无版本标或 `vN != v2`，一律标记为待升级拉齐）；
-   - 是否齐备全部 7 项核心条款与 v2 三步交接闭环（双窗解耦、固定 2 行强绑 `aipd-orcabot-brief` 入口 + `brief_id` 落盘回执 + `[ORCA_DISPATCH]` 一键转发 + `调度中枢` 围绕 `brief_id` 施工与空白验收落盘 `qa.md`、第 4 节两行路由指针与禁中途切模型、工作区按需原则、定时巡检边界、通用交付与 Memory 规则）；
-   - Home 是否显式以 medium 打包，调度中枢是否每次派工前读本机集中表、启动时定档、全线禁 fast 和 priority。逐段排查旧模型表、统一固定档位、过期宿主与验收指令，区分当前指令和历史记录。
+   - 是否齐备全部 7 项核心条款与 v2 三步交接闭环（双窗解耦、固定 2 行强绑 `aipd-orcabot-brief` 入口 + `brief_id` 落盘回执 + `[ORCA_DISPATCH]` 一键转发 + `调度中枢` 围绕 `brief_id` 施工、分级验收与两轮止损（需要独立验收时空白隔离落盘 `qa.md`）、第 4 节 HE 主力路由原则/集中表指针/禁中途切模型/禁加速、项目工作区选择规则、定时巡检边界、通用交付与 Memory 规则）；
+   - `Home` 与 `调度中枢` 是否统一默认 HE High（`antigravity / gemini-helium / high`），并排查是否残留暗示默认保留 6.3 前台特例、或仅靠单一 Bot 默认覆盖双窗的旧指令；Home 是否默认以 HE High 打包（或依集中表指定），调度中枢是否每次派工前读本机集中表、启动时定档、全线禁 fast 和 priority（Codex Fast 关闭）。逐段排查旧模型表、`medium` 打包、过量 `6.3 Medium`、全员强制独立 XHigh 验收、缺少两轮止损、过期宿主与统一固定档位指令，区分当前指令和历史记录。
    - 是否残留旧版“打包 Worker 自行 `orchestration send` 直投调度中枢”冲突描述；
-   - 是否已存在活跃的 `调度中枢` 子 Chat（通过 `orca bot chats --bot "<bot-name>" --json` 核对）。
-3. 输出体检汇总表（Bot 名 / 宿主默认值 / 路由表 / 当前宪法版本 / 缺失或漂移条款 / `调度中枢` 状态 / 建议动作）。
+   - 按模式一步骤一核实绑定，逐段对照 Home 打包、中枢调研、开发与验收的目录。区分业务归属、知识入口和产物位置。分别记录规则、派工回执与 Worker 启动时实测的 `pwd -P` 和版本，缺少实测明确标注，不能用配置或回执代替。
+   - 是否已存在活跃的 `调度中枢` 子 Chat（通过 `orca bot chats --bot "<bot-name>" --json` 按身份核对，兼容已核实的带前缀标题如 `K: 调度中枢`，历史已关闭窗不计为现役）。
+3. 输出体检汇总表（Bot 名 / 机器与绑定 / 各类任务应归与实测目录 / Bot 默认值及 Home·中枢逐窗实际与待切换值 / 路由表 / 当前宪法版本 / 缺失或漂移条款 / `调度中枢` 状态 / 建议动作）。
 
 ### 第二步：用户确认后执行平滑拉齐
 
-获得用户确认（全部拉齐或指定 Bot 列表）后，先按模式一步骤二核验集中表并逐个设置和回读宿主默认值，再升级对应 Bot。
+仅授权修正派工目录时，按最新文件逐处合并目录条款，保留业务正文、并发修改和在跑工作。回读核对差异后直接进入第三步，不改绑定、宿主、模型、Memory 或 Chat。
+
+获得用户确认执行完整拉齐（全部或指定 Bot 列表）后，先按模式一步骤二核验集中表；修改 Bot 唯一新会话默认值前先评估对同提供方已有会话的联动影响，设置后按 `Home` 与 `调度中枢` 逐窗核对并回读实际设置、待切换目标和新窗默认值（分角色使用不同模型的 Bot 不能只改或只看默认，未来新建另一角色窗须显式指定模型），再升级对应 Bot；运行中的 `调度中枢` 仅在安全轮次边界切换并回读确认，不强停或重置在跑任务。
 
 - **只增补与升级公共宪法区块**，将顶部或双窗宪法区块版本标更新为 `<!-- orcabot-constitution: v2 -->`，并清理任何旧版“打包 Worker 直投调度中枢”的冲突描述。
 - **严禁丢失或改写以下存量资产**：
-  - 各 Bot 原有的业务定位、归属仓库/知识入口、角色设定、L2 专题中转站、钥匙管家机制、自主授权边界与专属工作流；
-  - 各 Bot 原有的专属红线、与集中路由兼容的专项要求、审批规则与工具配置；
-  - 无关记忆和历史事实，以及由 Orca 管理的 `bot.json`、`AGENTS.md`、`CLAUDE.md`。
-- 按模板第 4 节替换旧模型区块，同时修正其他段落中冲突的现行描述。打包参数由 Home 指定，独立验收另开全新 Worker。不得整份覆盖。
+  - 各 Bot 原有的业务定位、归属仓库/知识入口、角色设定、融合 V1 分工（项目 Bot 直派项目 Worker、外部调研委托关系等）、L2 专题中转站、钥匙管家机制、自主授权边界与专属工作流；
+  - 各 Bot 原有的专属红线、Item 98 项目绑定与派工目录条款、Codex Fast 关闭状态、与集中路由兼容的专项要求、审批规则与工具配置；
+  - 无关记忆、历史对话与历史记录，以及由 Orca 管理的 `bot.json`、`AGENTS.md`、`CLAUDE.md`。
+- 按模板第 3、4 节替换旧打包档位、旧模型区块和“全员强制独立 XHigh 验收”描述，补齐分级验收与两轮止损，同时修正其他段落中冲突的现行描述。打包参数由 Home 指定，需要独立验收时另开全新空白隔离 Worker。不得整份覆盖。
 - 仅在用户授权修正冲突记忆时，先保存原行，用 `orca bot memory forget --bot "<bot-name>" --fact '<完整原行>' --json` 逐条移除（参数按 shell 安全引用）。确认只移除了目标行，再将同条中的非冲突事实原意写回。禁止直接手删或覆盖旧行，防止回弹。操作失败立即报告，完成后再次回读并比对无关行。
 - 若目标 Bot 缺少 `调度中枢` 子 Chat，按模式一步骤四补建。
 
 ### 第三步：回报拉齐结果
 
-逐个列出已升级的 Bot、宿主默认值与路由表核验结果、冲突记忆复查结果、补齐的条款摘要、是否新建了 `调度中枢`，以及因冲突/用户指定而跳过的 Bot。
+逐个列出已升级的 Bot、Bot 默认值与 `Home`/`调度中枢` 逐窗核验及路由表核验结果、冲突记忆复查结果、补齐的条款摘要、是否新建了 `调度中枢`，以及因冲突/用户指定而跳过的 Bot。
 
 ---
 
@@ -157,7 +166,7 @@ orca orchestration send \
 
 - **单一职责**：<用 1-3 句话写清本 Bot 专职负责的业务范围>
 - **专属红线**：<列出不可触碰的目录、环境、权限或业务禁区>
-- **公共非代码工作目录**：<填写纯调研/文档/运维/打包 Worker 复用的公共目录路径；不可指向本 Bot 自己的 home 目录>
+- **项目绑定与派工目录**：<机器、绑定项目、主工作区路径及适用任务；多项目逐项列出，未绑定或冲突写明待确认，知识入口另列>
 
 ## 2. 双窗解耦架构
 
@@ -168,7 +177,7 @@ orca orchestration send \
   - **可随时 `new-chat` 重置**，不靠长对话承载任务状态。
   - **禁止在前台直接挂载一堆执行 Worker**，避免后台日志与多路进度污染前台对话。
 - **后台 `调度中枢`（独立无状态子 Chat）**：
-  - 专职负责读取 `brief_path`、Item 建项/拆解/排期、派发执行 Worker、派发**空白隔离验收 Worker**（落盘 `qa.md`）与阶段收尾。
+  - 专职负责读取 `brief_path`、Item 建项/拆解/排期、派发执行 Worker、按风险分级组织自检/确定性检查或派发**空白隔离验收 Worker**（落盘 `qa.md`）与阶段收尾。
   - **严格无状态**：所有进度、依赖、阻塞与验收证据一律落盘到 Items 与 `~/.orca/briefs/<brief_id>/` 等磁盘文件；上下文变重时可随时重开重建，不依赖聊天记忆。
 
 ## 3. 主聊天拍板交接铁律（v2 三步闭环）
@@ -176,7 +185,7 @@ orca orchestration send \
 ### Step 1：Home → 打包 Worker（固定 2 行强绑 Skill）
 
 - 前台 `Home` 与人类聊清拍板后，**禁止在前台自己吐长总结或手抄大段规格书**。
-- 拍板即刻 1 秒起一个打包 Worker，在 `--spec` 开头直接照抄以下固定 2 行强绑 `aipd-orcabot-brief`（不靠 Worker 猜测，不受 Orca `=== TASK ===` preamble 包装影响；仅填 `transcript` / `goal` / `target`，支持可选追加 `| extra=<关联文件路径/URL/Item编号>`）：
+- 按第 5 节先选定任务所属项目的工作区，拍板且目录明确后即刻 1 秒起一个打包 Worker，在 `--spec` 开头直接照抄以下固定 2 行强绑 `aipd-orcabot-brief`（不靠 Worker 猜测，不受 Orca `=== TASK ===` preamble 包装影响；仅填 `transcript` / `goal` / `target`，支持可选追加 `| extra=<关联文件路径/URL/Item编号>`）：
 
 ```text
 严格执行 Skill `aipd-orcabot-brief`（先读 ~/.gemini/config/skills/aipd-orcabot-brief/SKILL.md，按协议零自由发挥）：
@@ -187,7 +196,7 @@ transcript=<transcript.jsonl绝对路径>#L<起始行>-L<结束行> | goal=<一�
 
 ### Step 2：Home 收到打包回执 → 一键 `[ORCA_DISPATCH]` 转发 `调度中枢`
 
-- `Home` 收到 `{brief_id, brief_path, title, target}` 4 行回执后，**不读长文、不重写**，直接 1 条 `orca orchestration send` 发给目标 Bot 的 `调度中枢`（已有活跃 `调度中枢` 则 `--chat <id>`，无则 `--chat new --subject '调度中枢'`），正文固定极简协议头：
+- `Home` 收到 `{brief_id, brief_path, title, target}` 4 行回执后，**不读长文、不重写**，直接 1 条 `orca orchestration send` 发给目标 Bot 的 `调度中枢`（先按身份复用活跃中枢 `--chat <id>`，兼容已核实的带前缀标题如 `K: 调度中枢`）。无现役中枢时，因 `orca orchestration send` 无 `--agent`/`--model`/`--effort` 参数，**仅在核实目标 Bot 唯一新会话默认值与目标中枢模型/档位一致且建窗获授权时**才用 `--chat new --subject '调度中枢'`；分角色（默认 ≠ 目标）或默认未核实时**禁止直接 `send --chat new`**，须先经支持显式选型的宿主入口建窗并回读实际模型/档位后再 `--chat <id>` 投递，无此能力则报告缺口、暂停建窗与投递（禁止为建窗批量修改 Bot 默认值）。正文固定极简协议头：
 
 ```text
 [ORCA_DISPATCH] brief_id=<brief_id> | brief_path=<brief_path> | title=<title>
@@ -197,17 +206,25 @@ transcript=<transcript.jsonl绝对路径>#L<起始行>-L<结束行> | goal=<一�
 
 - **见标拆单**：`调度中枢` 见到 `[ORCA_DISPATCH]` 自动读取 `<brief_path>` → 创建并关联 Orca Item。
 - **施工传指针**：派发施工 Worker 时直接在 `--spec` 传入 `brief_id` 与 `brief_path`，零大段显性重复，不二次派打包 Worker 套娃。
-- **空白验收落盘 `qa.md`**：施工完成后，必须派**独立空白隔离验收 Worker**（仅传 `brief_id`、`brief_path` 与真实改动/产物指针），验收报告统一落盘至同目录 `~/.orca/briefs/<brief_id>/qa.md`；验收通过后结单并按需回报前台。
+- **分级验收（取消全员一刀切独立 XHigh 验收）**：已有自动化测试或确定性证据能明确证明的，不重复组织 AI 验证。需要独立验收时必须另开**全新空白隔离验收 Worker**（仅传 `brief_id`、`brief_path` 与真实改动/产物指针），验收报告落盘至同目录 `~/.orca/briefs/<brief_id>/qa.md`：
+  - **自检 / 确定性检查**：普通采集保留来源并自检；批量采集检查字段、数量并少量抽样；整理与格式转换做确定性检查；普通代码做构建、测试与自检。
+  - **按风险独立验收**：常规功能依风险决定是否独立验收；重要产品体验须浏览器实测并独立体验评审；高风险生产变更强制独立验收；支付、权限、数据安全强制独立专业验收；重大商业判断由 GPT 与 Gemini 交叉评审（默认一轮，分歧先查事实再请示）。
+- **两轮止损**：同类问题连续两轮修复仍出现，或连续两轮排查无新证据时，暂停自动循环，转 `6.3` 复审架构、按实际影响重定验收范围，或请人类拍板；不得放过已确认重大风险。
 
 ## 4. 模型路由
 
-- Home 拍板后固定用 `--agent codex --model gpt-6.3-astra --effort medium` 启动 brief 打包 Worker。
-- 调度中枢每次派工前读本机 `~/.orca/model-routing.md`，上级启动时明确 `--agent`、`--model`、`--effort`，严禁单会话中途切模型，换档另派。全线不开 fast，不设 priority。
+- `Home` 与 `调度中枢` 统一默认使用 `antigravity / gemini-helium / high`。宿主每个 Bot 只有一套新会话默认值（修改可能联动同提供方已有会话），分角色使用不同模型时须先评估联动影响并按窗口逐一核验实际设置与待切换目标，新建另一角色窗须显式指定模型。
+- Home 拍板后默认用 `--agent antigravity --model gemini-helium --effort high` 启动 brief 打包 Worker（若本机路由表另有指定从其规定）。
+- 调度中枢每次派工前读本机 `~/.orca/model-routing.md`，按工作性质与风险在启动时明确 `--agent`、`--model`、`--effort`；完整策略集中维护于该表，不复制到 SOUL、Memory 或打包 Skill。
+- **分工原则**：HE High（`gemini-helium`）主做打包、资料与数据采集、浏览器操作、巡检、常规配置、项目梳理、既有页面批量开发、契约已明确的后端/CRUD/一般业务实现、常规修复、单测、构建和文档（多源复杂对照可用 HE XHigh，减少 6.3 Medium）。6.3 High/XHigh（`gpt-6.3-astra`）主做架构、数据库、契约、产品机制、关键取舍及支付、权限、并发等核心工程，以及原创视觉、故事感、复杂动效、深度调研主控（HE 分批采证、主控保持连续）和疑难定位。Neon（`gemini-4-neon`）按需提供独立意见，重大商业判断由 GPT 与 Gemini 交叉评审（默认一轮）。
+- **升级、边界与禁加速**：严禁单会话中途切模型，换档另派；升级须带已有证据、排除项与缺口，有新方向才升档，XHigh 未解再评估 Max 或请示，Ultra 须事先同意。小任务和连续工作不强拆；模型档位不扩大权限；全线不开 fast，不设 priority（Codex 保持 Fast 关闭，按宿主实际支持核验）。
 
-## 5. 工作区按需原则（防侧边栏污染与垃圾分支）
+## 5. 按任务所属项目选择工作区
 
-- **需要改代码 / 发 PR / 多 Worker 并行防冲突**：使用 `--worktree new-child` 创建独立 git worktree；验收合入后及时清理释放，不留孤儿分支与废 worktree。
-- **纯调研 / 文档处理 / 运维排查 / 浏览器代办 / 后台打包**：一律复用公共非代码工作目录，**既不乱拆 git worktree，也不指向本 Bot 自己的 `~/.orca/bots/<实际目录名>` 主目录（避免在侧边栏与 `Home` 平级造成污染）**，干完即刻释放。
+- **派工前**，Home 和调度中枢按第 1 节与当前实际绑定核对目标机器、项目和路径。自有任务默认用绑定项目，代派或多项目按本次明确的业务目标选。未绑定、冲突、找不到唯一工作区或跨机材料不可读时，暂停并报明例外。无仓任务只用用户明确指定的例外目录。禁止回退到派出方项目、Studio 等知识库、公共目录或 Bot 主目录，也不能先在错误目录启动再切换。
+- **打包与调研**（含文档、运维排查、浏览器代办）默认复用所属项目主工作区，明确针对现有工作时选对应工作区。用目标机核实的 `--worktree <selector>`，不加 `--repo`，不另拆分支。brief 和报告仍落在约定目录。
+- **开发**在目标 Git 项目隔离。新任务从 Bot 用 `--worktree new-child --repo id:<目标机仓库ID>`，已有隔离工作区按任务续用，不抢占在跑工作。普通文件夹不建 Git worktree，隔离方式未定先确认。验收合入后只清理本任务新建且不再使用的工作区。
+- **独立验收**（按分级触发）另开空白 Worker，使用受验版本所在工作区，核对路径、提交及未提交改动或实际产物版本，不能用默认主分支代替。完成后释放 Worker。
 
 ## 6. 定时巡检与保活边界
 
@@ -226,6 +243,6 @@ transcript=<transcript.jsonl绝对路径>#L<起始行>-L<结束行> | goal=<一�
 
 ## 执行护栏
 
-- 保留既有业务正文。Memory 仅按授权和上述流程修正。宿主默认值只用 `orca bot set` 配置，禁止手改 `bot.json`、`AGENTS.md`、`CLAUDE.md`。
+- 保留既有业务正文、融合 V1 分工、运行中任务与历史；不擅自强停或重置。Memory 仅按授权和上述流程修正。宿主默认值只用 `orca bot set` 配置，改默认前须评估同提供方已有会话联动影响，分角色不得只改或只看默认；禁止手改 `bot.json`、`AGENTS.md`、`CLAUDE.md`。
 - 不凭记忆猜测 `--agent` 或 `--model` ID，必须以 `orca agent installed` 与 `orca agent models` 实测输出为准。
 - 本 Skill 仅治理 Orca Bot 配置、集中路由与子 Chat，不得读写业务仓库的 `_aipd/` 目录。
