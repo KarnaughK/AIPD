@@ -78,7 +78,34 @@ cat ~/.orca/model-routing.md
 ```
 
 - 所有 Bot 的 `Home` 与 `调度中枢` 统一默认使用 `antigravity / gemini-helium / high`；宿主每个 Bot 只有一套新会话默认值（修改可能联动同提供方已有会话），不设默认保留 6.3 的 `Home` 特例。若经用户明确授权、某 Bot 需分角色使用不同模型，不能只改或只看 Bot 默认值，必须先评估对同提供方已有会话的联动影响，再按窗口逐一核验实际设置与待切换目标；未来新建另一角色窗须显式指定模型与档位，不依赖 Bot 默认值。
-- Worker 按本机 `~/.orca/model-routing.md` 启动定档：HE High（`antigravity / gemini-helium / high`）主做打包、资料与数据采集、浏览器操作、巡检、常规配置、项目梳理、既有页面批量开发、契约已明确的后端/CRUD/一般业务实现、常规修复、单测、构建和文档（多源复杂对照可用 HE XHigh，减少 6.3 Medium）；6.3 High/XHigh（`codex / gpt-6.3-astra`）主做架构、数据库、契约、产品机制、关键取舍、核心工程、原创视觉动效、深度调研主控与疑难定位；Neon（`gemini-4-neon`）按需提供独立意见。全线不开 fast，不设 priority（保留 Codex Fast 关闭状态，按宿主实际支持核验），默认不用 max，Ultra 须事先同意。
+- Worker 按本机 `~/.orca/model-routing.md` 启动定档（模型 ID 以目标机 `orca agent models` 实测为准）：
+  - **分工**：GPT（`codex / gpt-6.3-astra`）负责出方案与原创前端（布局/视觉/动效）；其余一律 Gemini（`gemini-helium` 主力含前置定稿文案与按方案实现，`gemini-4-carbon` 补位，`gemini-4-neon` 独立评审）。观察 `gemini-4-carbon` 当前仅列 `low` / `medium` / `high`（无 `xhigh`），仍以目标机 `orca agent models --agent antigravity --json` 实测为准；`gemini-4-neon` 默认一轮并控制高并发 `xhigh`。禁 fast/priority（Codex 保持 Fast 关闭），默认不用 max，Ultra 须先批准。
+  - **GPT 交互**：前端文案先由 Gemini 定稿落盘，GPT 原样引用；派给 GPT 的指令与技术汇报用简洁英文（保留专有名词、路径与已定文案），汇总给人统一用中文。仅限派往 GPT 的环节，不强改给 Gemini 的 brief 或任务语言。
+  - **额度兜底与倾斜**：Orca 无原生自动 fallback，派稀缺或偏紧节点前查本机 `orca account list --json` 摘要（本对话未查过、已过 `resetsAt` 或距上次超 **30 分钟** 时查一次；已见 `≥95%` 且未过 `resetsAt` 时直接走兜底，过 `resetsAt` 后自动重查恢复）。任一方见底（`≥95%` 或撞线）→ 改派另一方并标注（切 Gemini 时：双窗 `<80%` 用 `carbon / high`，任一 `≥80%` 用 `helium / high`，余量不可得时按集中表保守处理）；撞线先重查更新 `resetsAt`，不原路重试。双方失衡（一方 `≥75%` 且另一方 `<50%`）→ 通用任务往宽裕方倾斜（面向用户的中文文案仍交 Gemini）。阈值 `95/80/75/50` 与按任务类别挂 `Needs you` 或全自动兜底均可在 `~/.orca/model-routing.md` 按套餐调整。
+- **参数防踩坑与脱敏边界**：`orca account list --json` **勿加 `--agent`**（加了不返回 `rateLimits`）；**不支持 `--environment` / `--pairing-code`**，多机须各机查各自本机。`antigravity` 优先取 `antigravityAccounts` 中 `active=True` 账号（回退顶层 `rateLimits.antigravity`），`buckets` **仅取 `Gemini Models` 桶**（忽略 `Claude and GPT models`），匹配 5h（300m）与周（10080m）窗口（回退 `session` / `weekly`，缺失输出 `n/a`）。严禁把完整路由表、个人账号/邮箱或实时额度快照写入 `SOUL.md`、`MEMORY.md` 或打包 Skill。
+- 极简 3 行摘要过滤命令示例（单次同时输出 `codex` 与当前激活 `gemini` 的 `5h`/周窗口 `used%`，不含邮箱、账号 ID 或原始 JSON）：
+
+```bash
+orca account list --json | python3 -c '
+import datetime, json, sys
+rl = json.load(sys.stdin).get("result", {}).get("rateLimits", {})
+def fmt(w, thr, tag):
+    if not isinstance(w, dict) or not isinstance(w.get("usedPercent"), (int, float)): return "n/a"
+    u, r = w["usedPercent"], w.get("resetsAt")
+    ts = datetime.datetime.fromtimestamp(r / 1000).strftime("%Y-%m-%d %H:%M") if isinstance(r, (int, float)) else "-"
+    return f"used={u}% resets={ts}" + (f" [{tag}]" if u >= thr else "")
+print("checked:", datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+cx = rl.get("codex") or {}
+cp = [k + " " + fmt(cx[k], 95, "EXHAUSTED") for k in ("session", "weekly", "monthly") if isinstance(cx.get(k), dict)]
+print("codex(" + str(cx.get("status", "?")) + "): " + ("; ".join(cp) if cp else str(cx.get("error") or "n/a")))
+act = next((a for a in (rl.get("antigravityAccounts") or []) if a.get("active")), None)
+ag = (act.get("rateLimits") if act else None) or rl.get("antigravity") or {}
+gb = [b for b in (ag.get("buckets") or []) if "gemini" in str(b.get("group", "")).lower()]
+w5 = next((b for b in gb if b.get("windowMinutes") == 300 or "five" in str(b.get("windowName", "")).lower()), ag.get("session"))
+w7 = next((b for b in gb if b.get("windowMinutes") == 10080 or "week" in str(b.get("windowName", "")).lower()), ag.get("weekly"))
+print("gemini(" + str(ag.get("status", "?")) + "): 5h " + fmt(w5, 80, "TIGHT") + "; weekly " + fmt(w7, 80, "TIGHT"))
+'
+```
 - 若本机路由表缺失、不可读或口径不符，先报告。获授权后从已确认的机器同步原文并比对 SHA256，验证前暂停派工。完整表只放在 `~/.orca/model-routing.md`，不复制进 SOUL、Memory 或 brief Skill。
 - 新建初始化或已获授权的拉齐才执行下列设置。将 `<bot-name>` 换成实际显示名，保留引号。核对回执的 `result.bot.agent`、`launch.model` 与 `launch.options.effort`。该命令只设置宿主唯一的 Bot 新会话默认值（修改可能联动同提供方已有会话），不能代替分角色逐窗核验；执行前须先评估联动影响，执行后按 `Home` 与 `调度中枢` 逐窗核验实际设置、待切换目标和新窗默认，防旧值回写。不主动强停或切换既有运行中会话；运行中的 `调度中枢` 仅在安全轮次边界切换并回读确认后才认定生效。
 
@@ -130,7 +157,7 @@ orca orchestration send \
 2. 宿主每个 Bot 只有一套新会话默认值，修改可能联动同提供方已有会话，不得仅看 Bot 默认值推断双窗一致。逐一核对 Bot 的实际 Home、现役 `调度中枢`（历史已关闭窗不计入现役，缺窗单列）、各自待切换目标与新窗默认值（列表未展示的字段用只读配置核实，无法读取则标未核实，禁止用设置命令代替巡检）、本机路由表、`SOUL.md`、`MEMORY.md` 与子 Chat 状态。即使版本标为 v2 也检查以下内容：
    - 是否包含宪法版本标 `<!-- orcabot-constitution: vN -->` 及版本号是否落后于 `v2`（若无版本标或 `vN != v2`，一律标记为待升级拉齐）；
    - 是否齐备全部 7 项核心条款与 v2 三步交接闭环（双窗解耦、跨 Bot 交接门禁与例外、固定 2 行强绑 `aipd-orcabot-brief` 入口 + `brief_id` 落盘回执 + `[ORCA_DISPATCH]` 一键转发 + `调度中枢` 围绕 `brief_id` 施工、分级验收与两轮止损（需要独立验收时空白隔离落盘 `qa.md`）、第 4 节 HE 主力路由原则/集中表指针/禁中途切模型/禁加速、项目工作区选择规则、定时巡检边界、通用交付与 Memory 规则）；
-   - `Home` 与 `调度中枢` 是否统一默认 HE High（`antigravity / gemini-helium / high`），并排查是否残留暗示默认保留 6.3 前台特例、或仅靠单一 Bot 默认覆盖双窗的旧指令；Home 是否默认以 HE High 打包（或依集中表指定），调度中枢是否每次派工前读本机集中表、启动时定档、全线禁 fast 和 priority（Codex Fast 关闭）。逐段排查旧模型表、`medium` 打包、过量 `6.3 Medium`、全员强制独立 XHigh 验收、缺少两轮止损、过期宿主与统一固定档位指令，区分当前指令和历史记录。
+   - `Home` 与 `调度中枢` 是否统一默认 HE High（`antigravity / gemini-helium / high`），并排查是否残留暗示默认保留 6.3 前台特例、或仅靠单一 Bot 默认覆盖双窗的旧指令；Home 是否默认以 HE High 打包（或依集中表指定），调度中枢是否每次派工前读本机集中表、启动时定档、全线禁 fast 和 priority（Codex Fast 关闭）。逐段排查旧模型表、`medium` 打包、旧 `6.3 Medium` 兜底、把文案交给 GPT 现编、缺少统一双向额度兜底与失衡倾斜规则、缺少对 GPT 简洁英文交互规则、误设 `Carbon xhigh`、未提示控制 `Neon xhigh` 高并发、全员强制独立 XHigh 验收、缺少两轮止损、过期宿主与统一固定档位指令，以及 `SOUL.md`/`MEMORY.md` 是否混入历史变更话术、CLI 脚本说明、实时额度快照或个人账号信息；区分当前指令和历史记录。
    - 是否残留旧版“打包 Worker 自行 `orchestration send` 直投调度中枢”冲突描述；
    - 按模式一步骤一核实绑定，逐段对照 Home 打包、中枢调研、开发与验收的目录。区分业务归属、知识入口和产物位置。分别记录规则、派工回执与 Worker 启动时实测的 `pwd -P` 和版本，缺少实测明确标注，不能用配置或回执代替。
    - 是否已存在活跃的 `调度中枢` 子 Chat（通过 `orca bot chats --bot "<bot-name>" --json` 按身份核对，兼容已核实的带前缀标题如 `K: 调度中枢`，历史已关闭窗不计为现役）。
@@ -147,7 +174,7 @@ orca orchestration send \
   - 各 Bot 原有的业务定位、归属仓库/知识入口、角色设定、融合 V1 分工（项目 Bot 直派项目 Worker、外部调研委托关系等）、L2 专题中转站、钥匙管家机制、自主授权边界与专属工作流；
   - 各 Bot 原有的专属红线、Item 98 项目绑定与派工目录条款、Codex Fast 关闭状态、与集中路由兼容的专项要求、审批规则与工具配置；
   - 无关记忆、历史对话与历史记录，以及由 Orca 管理的 `bot.json`、`AGENTS.md`、`CLAUDE.md`。
-- 按模板第 3、4 节替换旧打包档位、旧模型区块和“全员强制独立 XHigh 验收”描述，补齐分级验收与两轮止损，同时修正其他段落中冲突的现行描述。打包参数由 Home 指定，需要独立验收时另开全新空白隔离 Worker。不得整份覆盖。
+- 按模板第 3、4 节替换为纯净精简的终态规则，清理旧打包档位、旧模型区块、旧 `6.3 Medium` 兜底、“全员强制独立 XHigh 验收”及任何历史变更话术，同时修正其他段落中冲突的现行描述。打包参数由 Home 指定，需要独立验收时另开全新空白隔离 Worker。不得整份覆盖。
 - 仅在用户授权修正冲突记忆时，先保存原行，用 `orca bot memory forget --bot "<bot-name>" --fact '<完整原行>' --json` 逐条移除（参数按 shell 安全引用）。确认只移除了目标行，再将同条中的非冲突事实原意写回。禁止直接手删或覆盖旧行，防止回弹。操作失败立即报告，完成后再次回读并比对无关行。
 - 若目标 Bot 缺少 `调度中枢` 子 Chat，按模式一步骤四补建。
 
@@ -215,18 +242,17 @@ transcript=<transcript.jsonl绝对路径>#L<起始行>-L<结束行> | goal=<一�
 
 - **放行后拆单**：`调度中枢` 收到 `[ORCA_DISPATCH]`，先核实来源、只读 `<brief_path>`，按本节规则放行后自动创建并关联 Orca Item。
 - **施工传指针**：派发施工 Worker 时直接在 `--spec` 传入 `brief_id` 与 `brief_path`，零大段显性重复，不二次派打包 Worker 套娃。
-- **分级验收（取消全员一刀切独立 XHigh 验收）**：已有自动化测试或确定性证据能明确证明的，不重复组织 AI 验证。需要独立验收时必须另开**全新空白隔离验收 Worker**（仅传 `brief_id`、`brief_path` 与真实改动/产物指针），验收报告落盘至同目录 `~/.orca/briefs/<brief_id>/qa.md`：
+- **分级验收**：已有自动化测试或确定性证据能明确证明的，不重复组织 AI 验证。需要独立验收时必须另开**全新空白隔离验收 Worker**（仅传 `brief_id`、`brief_path` 与真实改动/产物指针），验收报告落盘至同目录 `~/.orca/briefs/<brief_id>/qa.md`：
   - **自检 / 确定性检查**：普通采集保留来源并自检；批量采集检查字段、数量并少量抽样；整理与格式转换做确定性检查；普通代码做构建、测试与自检。
   - **按风险独立验收**：常规功能依风险决定是否独立验收；重要产品体验须浏览器实测并独立体验评审；高风险生产变更强制独立验收；支付、权限、数据安全强制独立专业验收；重大商业判断由 GPT 与 Gemini 交叉评审（默认一轮，分歧先查事实再请示）。
-- **两轮止损**：同类问题连续两轮修复仍出现，或连续两轮排查无新证据时，暂停自动循环，转 `6.3` 复审架构、按实际影响重定验收范围，或请人类拍板；不得放过已确认重大风险。
+- **两轮止损**：同类问题连续两轮修复仍出现，或连续两轮排查无新证据时，暂停自动循环，转 `6.3` 复审架构（额度受限时按第 4 节兜底）、按实际影响重定验收范围，或请人类拍板；不得放过已确认重大风险。
 
 ## 4. 模型路由
 
-- `Home` 与 `调度中枢` 统一默认使用 `antigravity / gemini-helium / high`。宿主每个 Bot 只有一套新会话默认值（修改可能联动同提供方已有会话），分角色使用不同模型时须先评估联动影响并按窗口逐一核验实际设置与待切换目标，新建另一角色窗须显式指定模型。
-- Home 拍板后默认用 `--agent antigravity --model gemini-helium --effort high` 启动 brief 打包 Worker（若本机路由表另有指定从其规定）。
-- 调度中枢每次派工前读本机 `~/.orca/model-routing.md`，按工作性质与风险在启动时明确 `--agent`、`--model`、`--effort`；完整策略集中维护于该表，不复制到 SOUL、Memory 或打包 Skill。
-- **分工原则**：HE High（`gemini-helium`）主做打包、资料与数据采集、浏览器操作、巡检、常规配置、项目梳理、既有页面批量开发、契约已明确的后端/CRUD/一般业务实现、常规修复、单测、构建和文档（多源复杂对照可用 HE XHigh，减少 6.3 Medium）。6.3 High/XHigh（`gpt-6.3-astra`）主做架构、数据库、契约、产品机制、关键取舍及支付、权限、并发等核心工程，以及原创视觉、故事感、复杂动效、深度调研主控（HE 分批采证、主控保持连续）和疑难定位。Neon（`gemini-4-neon`）按需提供独立意见，重大商业判断由 GPT 与 Gemini 交叉评审（默认一轮）。
-- **升级、边界与禁加速**：严禁单会话中途切模型，换档另派；升级须带已有证据、排除项与缺口，有新方向才升档，XHigh 未解再评估 Max 或请示，Ultra 须事先同意。小任务和连续工作不强拆；模型档位不扩大权限；全线不开 fast，不设 priority（Codex 保持 Fast 关闭，按宿主实际支持核验）。
+- `Home` 与 `调度中枢` 统一默认 `antigravity / gemini-helium / high`；宿主每个 Bot 仅有一套新会话默认值（修改可能联动同提供方已有会话），分角色须逐窗核验实际设置，新建另一角色窗显式指定模型。Home 拍板后默认用 `--agent antigravity --model gemini-helium --effort high` 打包；中枢派工前读本机 `~/.orca/model-routing.md`（完整策略集中维护于该表，不复制到 SOUL、Memory 或打包 Skill），严禁单会话中途切模型，换档另派；升级带已有证据，小任务不强拆，模型档位不扩大权限。
+- **分工**：GPT（`codex / gpt-6.3-astra`）负责出方案与原创前端（布局/视觉/动效）；其余一律 Gemini（`gemini-helium` 主力含前置定稿文案与按方案实现，`gemini-4-carbon` 补位，`gemini-4-neon` 独立评审）。模型 ID 以本机 `orca agent models` 为准；禁 fast/priority（Codex 保持 Fast 关闭），默认不用 max，Ultra 须先批准。
+- **GPT 交互**：前端文案先由 Gemini 定稿落盘，GPT 原样引用；派给 GPT 的指令与技术汇报用简洁英文（保留专有名词、路径与已定文案），汇总给人统一用中文。
+- **额度兜底与倾斜**：派稀缺或偏紧节点前查本机 `orca account list --json` 摘要（按 `resetsAt` 或 30 分钟缓存）：任一方见底（`≥95%` 或撞线）→ 改派另一方并标注（切 Gemini 时：双窗 `<80%` 用 `carbon / high`，任一 `≥80%` 用 `helium / high`）；撞线重查，不原路重试。双方失衡（一方 `≥75%` 且另一方 `<50%`）→ 通用任务往宽裕方倾斜（面向用户的中文文案仍交 Gemini）。
 
 ## 5. 按任务所属项目选择工作区
 
