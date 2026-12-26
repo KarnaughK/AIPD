@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Scan local Orca SOUL files. Only reviewed protocol bytes are replaceable."""
+import argparse
+import difflib
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from dataclasses import dataclass
+
+START = "<!-- orcabot-protocol:start -->"
+END = "<!-- orcabot-protocol:end -->"
+VERSION = "<!-- orcabot-constitution: v2.1 -->"
+# SHA-256 of complete, reviewed sections 2–7 (LF, including final newline).
+RELEASES = {
+    "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888",  # 18ad69d
+    "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8",  # 1b26085
+}
+
+
+def template():
+    doc = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+    body, = re.findall(rf"^{START}\n(.*?)^{END}$", doc, re.M | re.S)
+    if (doc.count(START) != 1 or doc.count(END) != 1 or
+            re.findall(r"^## (\d+)\.", body, re.M) != list("234567") or
+            hashlib.sha256(body.encode()).hexdigest() not in RELEASES):
+        raise ValueError("unreviewed template")
+    return body
+
+
+def registry():
+    proc = subprocess.run([os.environ.get("ORCA_CLI_COMMAND") or "orca", "bot", "list",
+                           "--environment", "local", "--json"], capture_output=True,
+                          check=True, timeout=30)
+    result = json.loads(proc.stdout)
+    bots = result["result"]["bots"]
+    if result["ok"] is not True or not isinstance(bots, list):
+        raise ValueError("invalid registry")
+    local = {}
+    for bot in bots:
+        if "server" in bot or "client" in bot:
+            continue
+        key = bot["id"]
+        if not isinstance(key, str) or not key or key in local or not isinstance(bot["name"], str):
+            raise ValueError("invalid registration")
+        local[key] = bot["name"]
+    return local
+
+
+def diff(old, new):
+    """Only report hunk coordinates, never copy private free text to stdout."""
+    a, b = old.splitlines(), new.splitlines()
+    hunks = []
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag != "equal":
+            hunks.append(f"-{i+1 if j>i else i},{j-i} +{k+1 if l>k else k},{l-k}")
+    html = "，含 HTML 差异" if [s for s in a if "HTML" in s] != [s for s in b if "HTML" in s] else ""
+    return "diff " + (" / ".join(hunks) or "换行") + html
+
+
+@dataclass
+class Row:
+    directory: Path
+    name: str
+    bucket: str
+    reason: str
+    action: str = ""
+    before: bytes = b""
+    after: bytes = b""
+
+
+def classify(directory, name, raw, target):
+    def review(reason):
+        return Row(directory, name, "CONFIRM", reason)
+
+    text = raw.decode("utf-8")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    s = text.replace(nl, "\n")
+    marked = "orcabot-protocol" in s
+    if not marked and not ("调度中枢" in s and ("双窗" in s or "ORCA_DISPATCH" in s)):
+        return Row(directory, name, "SKIP", "异构或无双窗协议")
+    if "\r" in s or s.replace("\n", nl) != text:
+        return review("混合换行")
+    if marked:
+        if s.count("orcabot-protocol") != 2 or not re.search(
+                rf"^{START}\n.*?^{END}$", s, re.M | re.S):
+            return review("标记异常")
+        prefix, rest = s.split(START + "\n")
+        body, suffix = rest.split(END)
+    else:
+        starts = list(re.finditer(r"^## 2\. ", s, re.M))
+        if len(starts) != 1:
+            return review("首次无标记，非标准章节，人工划界")
+        offset = starts[0].start()
+        prefix, body = s[:offset], s[offset:]
+    lines = [line for line in prefix.splitlines() if line.strip()]
+    if (len(lines) < 4 or not lines[0].startswith("# ") or not lines[0][2:].strip() or
+            lines[1].strip().startswith(("#", "<!--")) or lines[2] != VERSION or
+            s.count("orcabot-constitution") != 1):
+        return review("核对标题、职责首段与 v2.1 版本标")
+    if (not lines[3].startswith("## 1. ") or
+            re.findall(r"^## (\d+)\.", prefix, re.M) != ["1"]):
+        return review("第 1 节边界异常")
+    if hashlib.sha256(body.encode()).hexdigest() not in RELEASES:
+        return review(("协议偏离，" if marked else "首次无标记且偏离，") + diff(body, target))
+    if not marked:
+        # First migration only wraps an exact match. Never infer the end of custom prose.
+        new = prefix + START + "\n" + body + END + "\n"
+        bucket, reason, action = "CONFIRM", "首次无标记，已知模板，仅加标", "migrate"
+    elif body == target:
+        return Row(directory, name, "AUTO", "已一致，无需写入")
+    else:
+        new = prefix + START + "\n" + target + END + suffix
+        bucket, reason, action = "AUTO", "已知旧模板，可同步", "sync"
+    return Row(directory, name, bucket, reason, action, raw, new.replace("\n", nl).encode())
+
+
+def scan(root):
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("invalid root")
+    local, target = registry(), template()
+    ids = {}
+    for directory in sorted(root.iterdir()):
+        if directory.is_symlink():
+            ids[directory] = None
+        elif directory.is_dir():
+            config = directory / "bot.json"
+            try:
+                if config.is_symlink() or not config.is_file():
+                    raise ValueError
+                key = json.loads(config.read_bytes())["id"]
+                ids[directory] = key if isinstance(key, str) and key else None
+            except (OSError, ValueError, TypeError, KeyError):
+                ids[directory] = None
+    counts = Counter(ids.values())
+    for d, key in ids.items():
+        soul = d / "SOUL.md"
+        if not key or counts[key] > 1:
+            yield Row(d, "—", "SKIP", "目录、配置或 ID 异常")
+        elif key not in local:
+            yield Row(d, "—", "SKIP", "未在本机注册，孤儿目录")
+        elif not soul.is_symlink() and soul.is_file() and soul.stat().st_nlink == 1:
+            try:
+                yield classify(d, local[key], soul.read_bytes(), target)
+            except (OSError, UnicodeError):
+                yield Row(d, local[key], "SKIP", "无法读取 UTF-8 SOUL")
+        else:
+            yield Row(d, local[key], "SKIP", "SOUL 缺失或链接")
+
+
+def table(rows):
+    print("| 分桶 | 勾选（目录） | Bot | 依据 |")
+    print("|---|---|---|---|")
+    for bucket in ("AUTO", "CONFIRM", "SKIP"):
+        group = [r for r in rows if r.bucket == bucket]
+        if not group:
+            print(f"| {bucket} | — | — | 无 |")
+        for r in group:
+            box = "[ ] " if r.action else ""
+            fields = [bucket, box + r.directory.name, r.name, r.reason]
+            print("| " + " | ".join(" ".join(f.split()).replace("|", r"\|") for f in fields) + " |")
+
+
+def write(row):
+    path = row.directory / "SOUL.md"
+    if row.directory.is_symlink() or path.is_symlink() or path.read_bytes() != row.before:
+        raise ValueError("file changed")
+    mode = stat.S_IMODE(path.stat().st_mode)
+    with tempfile.NamedTemporaryFile(dir=row.directory, prefix=".SOUL.", suffix=".bak",
+                                     delete=False) as backup:
+        backup.write(row.before)
+        backup.flush()
+        os.fsync(backup.fileno())
+    print("备份", backup.name)
+    if Path(backup.name).read_bytes() != row.before:
+        raise ValueError("backup mismatch")
+    with tempfile.NamedTemporaryFile(dir=row.directory, delete=False) as tmp:
+        staged = Path(tmp.name)
+        try:
+            tmp.write(row.after)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            staged.chmod(mode)
+            if (staged.read_bytes() != row.after or row.directory.is_symlink() or path.is_symlink() or
+                    path.stat().st_nlink != 1 or path.read_bytes() != row.before):
+                raise ValueError("file changed")
+            os.replace(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
+    if path.read_bytes() != row.after:
+        raise ValueError("verification failed")
+    print("已校验", row.directory.name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--scan", action="store_true", help="默认只读")
+    modes.add_argument("--apply", action="store_true", help="按目录名逐一选择")
+    parser.add_argument("--bot", action="append", default=[], help="精确目录名，可重复")
+    parser.add_argument("--migrate", action="store_true", help="只为已确认的无标记模板加标")
+    args = parser.parse_args()
+    if not args.apply and (args.bot or args.migrate):
+        parser.error("选择或迁移需 --apply")
+    root = Path.home() / ".orca/bots"
+    rows = list(scan(root))
+    table(rows)
+    if not args.apply:
+        return
+    action = "migrate" if args.migrate else "sync"
+    eligible = {r.directory.name: r for r in rows if r.action == action}
+    if not args.bot:
+        if not sys.stdin.isatty():
+            parser.error("非交互模式必须指定 --bot")
+        args.bot = [key for key in eligible if input(f"[ ] {key} ({action}) [y/N] ").lower() == "y"]
+    if set(args.bot) - eligible.keys():
+        parser.error("含不可选、未知或模式不匹配的目录，未写入")
+    for key in dict.fromkeys(args.bot):
+        row = eligible[key]
+        if row not in scan(root):
+            raise ValueError("scan changed")
+        write(row)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        sys.exit("注册表、模板或文件校验失败，已停止。检查已列出的备份与当前文件。")
