@@ -16,11 +16,16 @@ from dataclasses import dataclass
 
 START = "<!-- orcabot-protocol:start -->"
 END = "<!-- orcabot-protocol:end -->"
-VERSION = "<!-- orcabot-constitution: v2.1 -->"
+VERSION = "<!-- orcabot-constitution: v2.2 -->"
+ACCEPTED_VERSIONS = {
+    VERSION,
+    "<!-- orcabot-constitution: v2.1 -->",
+}
 # SHA-256 of complete, reviewed sections 2–7 (LF, including final newline).
 RELEASES = {
     "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888",  # 18ad69d
-    "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8",  # 1b26085
+    "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8",  # 1b26085 / v2.1
+    "27df7f080c9ff3c2be3141e655fe0e6b809fd955c8df2d085bb901ee637c4f97",  # v2.2
 }
 
 
@@ -64,6 +69,19 @@ def diff(old, new):
     return "diff " + (" / ".join(hunks) or "换行") + html
 
 
+STATUS_LATEST = "已最新"
+STATUS_OLD_MARKED = "旧标记版"
+STATUS_UNMARKED = "AIPD 无标记版"
+STATUS_SKIP = "非 AIPD / 孤儿目录"
+SUGGESTIONS = {
+    STATUS_LATEST: "无需改动",
+    STATUS_OLD_MARKED: "建议直接替换",
+    STATUS_UNMARKED: "建议更新为标记版",
+    STATUS_SKIP: "建议跳过",
+}
+CONFIRM_PROMPT = "确认后即可全量执行；如需调整，请说明「某几个不动」或「跳过的某几个改成 AIPD 系列」。"
+
+
 @dataclass
 class Row:
     directory: Path
@@ -73,18 +91,21 @@ class Row:
     action: str = ""
     before: bytes = b""
     after: bytes = b""
+    status: str = ""
 
 
 def classify(directory, name, raw, target):
-    def review(reason):
-        return Row(directory, name, "CONFIRM", reason)
-
     text = raw.decode("utf-8")
     nl = "\r\n" if "\r\n" in text else "\n"
     s = text.replace(nl, "\n")
     marked = "orcabot-protocol" in s
     if not marked and not ("调度中枢" in s and ("双窗" in s or "ORCA_DISPATCH" in s)):
-        return Row(directory, name, "SKIP", "异构或无双窗协议")
+        return Row(directory, name, "SKIP", "异构或无双窗协议", status=STATUS_SKIP)
+    status = STATUS_OLD_MARKED if marked else STATUS_UNMARKED
+
+    def review(reason):
+        return Row(directory, name, "CONFIRM", reason, status=status)
+
     if "\r" in s or s.replace("\n", nl) != text:
         return review("混合换行")
     if marked:
@@ -101,9 +122,9 @@ def classify(directory, name, raw, target):
         prefix, body = s[:offset], s[offset:]
     lines = [line for line in prefix.splitlines() if line.strip()]
     if (len(lines) < 4 or not lines[0].startswith("# ") or not lines[0][2:].strip() or
-            lines[1].strip().startswith(("#", "<!--")) or lines[2] != VERSION or
+            lines[1].strip().startswith(("#", "<!--")) or lines[2] not in ACCEPTED_VERSIONS or
             s.count("orcabot-constitution") != 1):
-        return review("核对标题、职责首段与 v2.1 版本标")
+        return review("核对标题、职责首段与 v2.2/v2.1 版本标")
     if (not lines[3].startswith("## 1. ") or
             re.findall(r"^## (\d+)\.", prefix, re.M) != ["1"]):
         return review("第 1 节边界异常")
@@ -112,13 +133,16 @@ def classify(directory, name, raw, target):
     if not marked:
         # First migration only wraps an exact match. Never infer the end of custom prose.
         new = prefix + START + "\n" + body + END + "\n"
-        bucket, reason, action = "CONFIRM", "首次无标记，已知模板，仅加标", "migrate"
+        bucket, reason, action, status = "CONFIRM", "首次无标记，已知模板，仅加标", "migrate", STATUS_UNMARKED
     elif body == target:
-        return Row(directory, name, "AUTO", "已一致，无需写入")
+        if lines[2] == VERSION:
+            return Row(directory, name, "AUTO", "已一致，无需写入", status=STATUS_LATEST)
+        return review("正文已最新，版本标仍为旧版，待人工更新为 v2.2")
     else:
         new = prefix + START + "\n" + target + END + suffix
-        bucket, reason, action = "AUTO", "已知旧模板，可同步", "sync"
-    return Row(directory, name, bucket, reason, action, raw, new.replace("\n", nl).encode())
+        reason = "已知旧模板，可同步" if lines[2] == VERSION else "已知旧模板，可同步（同步后需人工更新版本标）"
+        bucket, action, status = "AUTO", "sync", STATUS_OLD_MARKED
+    return Row(directory, name, bucket, reason, action, raw, new.replace("\n", nl).encode(), status=status)
 
 
 def scan(root):
@@ -142,29 +166,72 @@ def scan(root):
     for d, key in ids.items():
         soul = d / "SOUL.md"
         if not key or counts[key] > 1:
-            yield Row(d, "—", "SKIP", "目录、配置或 ID 异常")
+            yield Row(d, "—", "SKIP", "目录、配置或 ID 异常", status=STATUS_SKIP)
         elif key not in local:
-            yield Row(d, "—", "SKIP", "未在本机注册，孤儿目录")
+            yield Row(d, "—", "SKIP", "未在本机注册，孤儿目录", status=STATUS_SKIP)
         elif not soul.is_symlink() and soul.is_file() and soul.stat().st_nlink == 1:
             try:
                 yield classify(d, local[key], soul.read_bytes(), target)
             except (OSError, UnicodeError):
-                yield Row(d, local[key], "SKIP", "无法读取 UTF-8 SOUL")
+                yield Row(d, local[key], "SKIP", "无法读取 UTF-8 SOUL", status=STATUS_SKIP)
         else:
-            yield Row(d, local[key], "SKIP", "SOUL 缺失或链接")
+            yield Row(d, local[key], "SKIP", "SOUL 缺失或链接", status=STATUS_SKIP)
 
 
-def table(rows):
-    print("| 分桶 | 勾选（目录） | Bot | 依据 |")
+def _cell(value):
+    return " ".join(value.split()).replace("|", r"\|")
+
+
+def summary(rows):
+    latest = sum(1 for r in rows if r.status == STATUS_LATEST)
+    old_marked = sum(1 for r in rows if r.status == STATUS_OLD_MARKED)
+    unmarked = sum(1 for r in rows if r.status == STATUS_UNMARKED)
+    skipped = sum(1 for r in rows if r.status == STATUS_SKIP)
+    total_aipd = latest + old_marked + unmarked
+    parts = [
+        f"{count} 个{label}"
+        for count, label in (
+            (latest, "已最新"),
+            (old_marked, "旧标记版"),
+            (unmarked, "无标记版"),
+            (skipped, "建议跳过"),
+        )
+        if count
+    ]
+    if total_aipd and latest == total_aipd:
+        overall = "全最新"
+    elif latest + old_marked == 0:
+        overall = "全部未接入标记版"
+    else:
+        overall = "改了一半"
+    detail = "，".join(parts) if parts else "未发现本机 Bot"
+    return f"总状态：{overall}（{detail}）"
+
+
+def table(rows, verbose=False, show_prompt=True):
+    print(summary(rows))
+    print()
+    print("| Bot | 目录 | 当前状态 | 建议处理 |")
     print("|---|---|---|---|")
-    for bucket in ("AUTO", "CONFIRM", "SKIP"):
-        group = [r for r in rows if r.bucket == bucket]
-        if not group:
-            print(f"| {bucket} | — | — | 无 |")
-        for r in group:
-            box = "[ ] " if r.action else ""
-            fields = [bucket, box + r.directory.name, r.name, r.reason]
-            print("| " + " | ".join(" ".join(f.split()).replace("|", r"\|") for f in fields) + " |")
+    for r in rows:
+        fields = [r.name, r.directory.name, r.status, SUGGESTIONS[r.status]]
+        print("| " + " | ".join(_cell(f) for f in fields) + " |")
+    if verbose:
+        print()
+        print("诊断明细：")
+        print()
+        print("| 分桶 | 勾选（目录） | Bot | 依据 |")
+        print("|---|---|---|---|")
+        for bucket in ("AUTO", "CONFIRM", "SKIP"):
+            for r in rows:
+                if r.bucket != bucket:
+                    continue
+                box = "[ ] " if r.action else ""
+                fields = [bucket, box + r.directory.name, r.name, r.reason]
+                print("| " + " | ".join(_cell(f) for f in fields) + " |")
+    if show_prompt:
+        print()
+        print(CONFIRM_PROMPT)
 
 
 def write(row):
@@ -205,12 +272,13 @@ def main():
     modes.add_argument("--apply", action="store_true", help="按目录名逐一选择")
     parser.add_argument("--bot", action="append", default=[], help="精确目录名，可重复")
     parser.add_argument("--migrate", action="store_true", help="只为已确认的无标记模板加标")
+    parser.add_argument("--verbose", action="store_true", help="显示分桶、diff 行号与诊断明细（不回显私有正文）")
     args = parser.parse_args()
     if not args.apply and (args.bot or args.migrate):
         parser.error("选择或迁移需 --apply")
     root = Path.home() / ".orca/bots"
     rows = list(scan(root))
-    table(rows)
+    table(rows, verbose=args.verbose, show_prompt=not args.apply)
     if not args.apply:
         return
     action = "migrate" if args.migrate else "sync"
