@@ -77,10 +77,10 @@ class Sandbox(unittest.TestCase):
         return log.getvalue()
 
     def test_v3_template_and_foreground_result_rule(self):
-        self.assertEqual(p.VERSION, "v3")
-        self.assertEqual(p.START, "<!-- orcabot-protocol:start v3 -->")
-        self.assertEqual(p.CONSTITUTION, "<!-- orcabot-constitution: v3 -->")
-        self.assertEqual(p.RELEASES[hashlib.sha256(self.target.encode()).hexdigest()], "v3")
+        self.assertEqual(p.VERSION, "v3.1")
+        self.assertEqual(p.START, "<!-- orcabot-protocol:start v3.1 -->")
+        self.assertEqual(p.CONSTITUTION, "<!-- orcabot-constitution: v3.1 -->")
+        self.assertEqual(p.RELEASES[hashlib.sha256(self.target.encode()).hexdigest()], "v3.1")
         skills = Path(__file__).resolve().parents[1] / "skills"
         init = (skills / "aipd-orcabot-init/SKILL.md").read_text(encoding="utf-8")
         brief = (skills / "aipd-orcabot-brief/SKILL.md").read_text(encoding="utf-8")
@@ -101,7 +101,11 @@ class Sandbox(unittest.TestCase):
         receipt = brief.split("```text\n")[-1].split("\n```")[0]
         self.assertEqual([x.split(":")[0] for x in receipt.splitlines()],
                          ["brief_id", "brief_path", "title", "target"])
-        for phrase in ("--chat new", "orca bot work list", "--worktree new-child --repo id:<repoId>",
+        for phrase in ("--chat new", "--chat new --type handoff|question --subject '<简短专题>'",
+                       "--chat <id>` 或 `--item <n>",
+                       "orca bot chats close <chat-id> --bot '<目标Bot名>'",
+                       "Chat 不能自关", "历史保留可重开",
+                       "orca bot work list", "--worktree new-child --repo id:<repoId>",
                        "严格串行", "空白隔离", "两轮止损", "~/.orca/model-routing.md", "只读 `question`"):
             self.assertIn(phrase, self.target)
         delivery = self.target.split("## 7. ")[1]
@@ -116,6 +120,7 @@ class Sandbox(unittest.TestCase):
             "v2": "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888",
             "v2.1": "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8",
             "v2.2": "27df7f080c9ff3c2be3141e655fe0e6b809fd955c8df2d085bb901ee637c4f97",
+            "v3": "113dba522f1c25aff23fdc742dc739074739bd62c6c4e87231b38818b8aaae1b",
         }
         for version, digest in historical.items():
             with self.subTest(version=version):
@@ -124,8 +129,9 @@ class Sandbox(unittest.TestCase):
                 self.assertIn(tag, p.ACCEPTED_VERSIONS)
                 header = HEADER.replace(p.CONSTITUTION, tag)
                 body = self.old.replace("旧版样本", version)
+                start = f"<!-- orcabot-protocol:start {version} -->" if version == "v3" else p.LEGACY_START
                 with patch.dict(p.RELEASES, {hashlib.sha256(body.encode()).hexdigest(): version}):
-                    m = self.bot("m" + version, header + p.LEGACY_START + "\n" + body + p.END + TAIL)
+                    m = self.bot("m" + version, header + start + "\n" + body + p.END + TAIL)
                     u = self.bot("u" + version, header + body)
                     verbose = self.run_cmd("--scan", "--verbose")
                     self.assertIn(f"AUTO | [ ] m{version} | 显示名m{version} | 已知旧模板，可同步", verbose)
@@ -137,16 +143,16 @@ class Sandbox(unittest.TestCase):
                         self.assertEqual(f.read_bytes(), (header + p.START + "\n" + self.target + p.END + tail).encode())
                         row = p.classify(f.parent, version, f.read_bytes(), self.target)
                         self.assertEqual((row.bucket, row.status, row.action), ("CONFIRM", p.STATUS_OLD_MARKED, ""))
-                        self.assertIn("待人工更新为 v3", row.reason)
+                        self.assertIn("待人工更新为 v3.1", row.reason)
 
     def test_unknown_misplaced_and_conflicting_tags_block_writes(self):
         old = marked(self.old)
         v2 = "<!-- orcabot-constitution: v2 -->"
         self.bot("misplaced", v2 + "\n" + old.replace(p.CONSTITUTION, ""))
-        self.bot("unknown", old.replace("v3", "v2.0"))
+        self.bot("unknown", old.replace("v3.1", "v2.0"))
         self.bot("nover", old.replace(p.CONSTITUTION, ""))
         self.bot("dup", old + "\n" + v2)
-        self.bot("future", marked(self.target, p.START.replace("v3", "v4")))
+        self.bot("future", marked(self.target, p.START.replace("v3.1", "v4")))
         self.bot("wrong", marked(self.old, p.START))
         before = self.snapshot()
         verbose = self.run_cmd("--scan", "--verbose")

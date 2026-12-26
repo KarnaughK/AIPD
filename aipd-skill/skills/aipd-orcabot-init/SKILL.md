@@ -1,7 +1,7 @@
 ---
 name: aipd-orcabot-init
 description: >
-  初始化单个 Orca Bot 的 SOUL.md，或只读体检本机 Bot、按选择同步 v3 公共协议。Home 与专题 Chat 各自直派 Worker、验收和答复。
+  初始化单个 Orca Bot 的 SOUL.md，或只读体检本机 Bot、按选择同步 v3.1 公共协议。Home 与专题 Chat 各自直派 Worker、验收和答复。
   关键词：aipd-orcabot-init、/aipd-orcabot-init、orca bot、SOUL.md、Bot 初始化、宪法体检、Bot 升级
 allowed-tools:
   - Read
@@ -39,19 +39,19 @@ python3 scripts/protocol.py --apply --migrate --bot "<目录名>"
 ```
 
 - 默认原样贴一行总状态、四列表（Bot | 目录 | 当前状态 | 建议处理，每 Bot 一行）和一句确认提示。无空桶、行号或私有正文。仅排查时用 `--verbose` 看分桶、可选项和差异行号。
-- 表中建议不等于写入许可。只同步已审核且完整匹配的旧块（v2、v2.1、v2.2），兼容旧无版本起始标记。无标记时仅第 2 节至文件末尾精确匹配才可加标。定制、边界异常或首行版本标等先人工复核，禁止整份覆盖。
+- 表中建议不等于写入许可。只同步已审核且完整匹配的旧块（v2、v2.1、v2.2、v3），兼容旧无版本起始标记。无标记时仅第 2 节至文件末尾精确匹配才可加标。定制、边界异常或首行版本标等先人工复核，禁止整份覆盖。
 - 普通同步只更新协议起始标记和第 2–7 节。块外宪法版本标另获确认再改，保留标题、职责首段、第 1 节、附录和 MEMORY.md。写前重扫，原目录留 `0600` 的 `.SOUL.*.bak`，校验备份与暂存文件，原子替换后回读。失败即停，按备份核查。模板变更须复核并登记 `RELEASES` 整块 SHA-256（LF，含末尾换行）。
 - 只同步协议不改宿主、绑定、Chat 或记忆。旧「调度中枢」停止接新任务，存量任务收尾后自然退役，绝不自动关闭或删除活跃 Chat。
 - 另行要求完整体检时按模式一复核，结合 `orca bot chats --bot "<bot-name>" --json` 和 Worker 实测路径、版本列出差异。保留业务分工、知识入口、钥匙管家、专项授权、语气、专职调研 Bot 的 HTML 例外和历史。只改获批项，不手改 bot.json、AGENTS.md、CLAUDE.md。修正冲突记忆须另获授权，保存原行，用 `orca bot memory forget` 精确移除并补回非冲突事实。逐 Bot 回报改动、跳过项及复核结果。
 
-## 统一 `SOUL.md` 宪法模板（v3）
+## 统一 `SOUL.md` 宪法模板（v3.1）
 
 ````markdown
 # <Bot 显示名称> SOUL
 
 <用一句话写清本 Bot 的核心职责，供宿主读取为可读 specialty。>
 
-<!-- orcabot-constitution: v3 -->
+<!-- orcabot-constitution: v3.1 -->
 
 ## 1. 业务定位与专属边界
 
@@ -59,10 +59,12 @@ python3 scripts/protocol.py --apply --migrate --bot "<目录名>"
 - <按任务列出机器、绑定项目、主工作区路径、待确认项，另列知识入口。>
 - <保留专属工作流、调研委托、HTML 例外、自主授权和其他扩展。>
 
-<!-- orcabot-protocol:start v3 -->
+<!-- orcabot-protocol:start v3.1 -->
 ## 2. 每个 Chat 负责一条任务线
 
 `Home` 处理轻问答、快查和小事。深入、多轮或长期话题，用 `orca orchestration send --to "bot:<本Bot名>" --chat new --type handoff --subject '<专题>' --body '<目标与上下文指针>'` 分到专题 Chat。新窗沿用 Bot 默认值，若需不同配置先显式建窗核验再用 `--chat <id>`。各 Chat 平级，各管上下文、Item、Worker 和验收，直接答复老板。
+
+跨 Bot 委托新任务或调研（如发给 `调研总管` 等任意 Bot），必须加 `--chat new --type handoff|question --subject '<简短专题>'`，避免把无关任务塞进对方 `Home`；同一任务续跟复用 `--chat <id>` 或 `--item <n>`。任务结案后用 `orca bot chats close <chat-id> --bot '<目标Bot名>'` 收口（发起方验收后关，或目标 Bot 维护时关旧已结窗）；历史保留可重开，Chat 不能自关，`Home`、未结 Item 与在跑 Worker 会被自动保护。
 
 ## 3. 确认与直派
 

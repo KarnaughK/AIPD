@@ -14,7 +14,7 @@ import tempfile
 from collections import Counter
 from dataclasses import dataclass
 
-VERSION = "v3"
+VERSION = "v3.1"
 CONSTITUTION = f"<!-- orcabot-constitution: {VERSION} -->"
 LEGACY_START = "<!-- orcabot-protocol:start -->"
 START = f"<!-- orcabot-protocol:start {VERSION} -->"
@@ -24,7 +24,8 @@ RELEASES = {
     "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888": "v2",    # 18ad69d
     "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8": "v2.1",  # 650ee3f
     "27df7f080c9ff3c2be3141e655fe0e6b809fd955c8df2d085bb901ee637c4f97": "v2.2",  # 0e6c885
-    "113dba522f1c25aff23fdc742dc739074739bd62c6c4e87231b38818b8aaae1b": VERSION,
+    "113dba522f1c25aff23fdc742dc739074739bd62c6c4e87231b38818b8aaae1b": "v3",    # d0f2133
+    "1433b41a16a0992b4288b4ba9d6d58cc6ad0c15a4b962d1e47bbbc83200d8902": VERSION,
 }
 ACCEPTED_VERSIONS = {f"<!-- orcabot-constitution: {v} -->" for v in RELEASES.values()}
 
