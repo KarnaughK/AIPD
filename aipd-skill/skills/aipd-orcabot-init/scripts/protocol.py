@@ -14,19 +14,19 @@ import tempfile
 from collections import Counter
 from dataclasses import dataclass
 
-START = "<!-- orcabot-protocol:start -->"
+VERSION = "v3"
+CONSTITUTION = f"<!-- orcabot-constitution: {VERSION} -->"
+LEGACY_START = "<!-- orcabot-protocol:start -->"
+START = f"<!-- orcabot-protocol:start {VERSION} -->"
 END = "<!-- orcabot-protocol:end -->"
-VERSION = "<!-- orcabot-constitution: v2.2 -->"
-ACCEPTED_VERSIONS = {
-    VERSION,
-    "<!-- orcabot-constitution: v2.1 -->",
-}
 # SHA-256 of complete, reviewed sections 2–7 (LF, including final newline).
 RELEASES = {
-    "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888",  # 18ad69d
-    "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8",  # 1b26085 / v2.1
-    "27df7f080c9ff3c2be3141e655fe0e6b809fd955c8df2d085bb901ee637c4f97",  # v2.2
+    "7f0aed5d122a759db82a9ea802863bc3979508fe645c232207337f70ea9f1888": "v2",    # 18ad69d
+    "d3cf29cfeb2a452190a822156117cf860c7519aac7cb6e0709b251f21a8217d8": "v2.1",  # 650ee3f
+    "27df7f080c9ff3c2be3141e655fe0e6b809fd955c8df2d085bb901ee637c4f97": "v2.2",  # 0e6c885
+    "113dba522f1c25aff23fdc742dc739074739bd62c6c4e87231b38818b8aaae1b": VERSION,
 }
+ACCEPTED_VERSIONS = {f"<!-- orcabot-constitution: {v} -->" for v in RELEASES.values()}
 
 
 def template():
@@ -34,7 +34,8 @@ def template():
     body, = re.findall(rf"^{START}\n(.*?)^{END}$", doc, re.M | re.S)
     if (doc.count(START) != 1 or doc.count(END) != 1 or
             re.findall(r"^## (\d+)\.", body, re.M) != list("234567") or
-            hashlib.sha256(body.encode()).hexdigest() not in RELEASES):
+            doc.count(CONSTITUTION) != 1 or
+            RELEASES.get(hashlib.sha256(body.encode()).hexdigest()) != VERSION):
         raise ValueError("unreviewed template")
     return body
 
@@ -99,8 +100,9 @@ def classify(directory, name, raw, target):
     nl = "\r\n" if "\r\n" in text else "\n"
     s = text.replace(nl, "\n")
     marked = "orcabot-protocol" in s
-    if not marked and not ("调度中枢" in s and ("双窗" in s or "ORCA_DISPATCH" in s)):
-        return Row(directory, name, "SKIP", "异构或无双窗协议", status=STATUS_SKIP)
+    legacy = "调度中枢" in s and ("双窗" in s or "ORCA_DISPATCH" in s)
+    if not marked and not legacy and "orcabot-constitution:" not in s and target not in s:
+        return Row(directory, name, "SKIP", "异构或无公共协议", status=STATUS_SKIP)
     status = STATUS_OLD_MARKED if marked else STATUS_UNMARKED
 
     def review(reason):
@@ -109,11 +111,12 @@ def classify(directory, name, raw, target):
     if "\r" in s or s.replace("\n", nl) != text:
         return review("混合换行")
     if marked:
-        if s.count("orcabot-protocol") != 2 or not re.search(
-                rf"^{START}\n.*?^{END}$", s, re.M | re.S):
+        block = re.search(rf"^<!-- orcabot-protocol:start(?: (v[0-9.]+))? -->\n(.*?)^{END}$",
+                          s, re.M | re.S)
+        if s.count("orcabot-protocol") != 2 or not block:
             return review("标记异常")
-        prefix, rest = s.split(START + "\n")
-        body, suffix = rest.split(END)
+        prefix, suffix = s[:block.start()], s[block.end():]
+        tag, body = block.groups()
     else:
         starts = list(re.finditer(r"^## 2\. ", s, re.M))
         if len(starts) != 1:
@@ -124,23 +127,27 @@ def classify(directory, name, raw, target):
     if (len(lines) < 4 or not lines[0].startswith("# ") or not lines[0][2:].strip() or
             lines[1].strip().startswith(("#", "<!--")) or lines[2] not in ACCEPTED_VERSIONS or
             s.count("orcabot-constitution") != 1):
-        return review("核对标题、职责首段与 v2.2/v2.1 版本标")
+        return review("核对标题、职责首段与宪法版本标")
     if (not lines[3].startswith("## 1. ") or
             re.findall(r"^## (\d+)\.", prefix, re.M) != ["1"]):
         return review("第 1 节边界异常")
-    if hashlib.sha256(body.encode()).hexdigest() not in RELEASES:
+    release = RELEASES.get(hashlib.sha256(body.encode()).hexdigest())
+    if not release:
         return review(("协议偏离，" if marked else "首次无标记且偏离，") + diff(body, target))
     if not marked:
         # First migration only wraps an exact match. Never infer the end of custom prose.
-        new = prefix + START + "\n" + body + END + "\n"
+        start = START if release == VERSION else LEGACY_START
+        new = prefix + start + "\n" + body + END + "\n"
         bucket, reason, action, status = "CONFIRM", "首次无标记，已知模板，仅加标", "migrate", STATUS_UNMARKED
-    elif body == target:
-        if lines[2] == VERSION:
+    elif tag and tag != release:
+        return review("协议标记与正文版本不符")
+    elif body == target and tag == VERSION:
+        if lines[2] == CONSTITUTION:
             return Row(directory, name, "AUTO", "已一致，无需写入", status=STATUS_LATEST)
-        return review("正文已最新，版本标仍为旧版，待人工更新为 v2.2")
+        return review(f"正文已最新，版本标仍为旧版，待人工更新为 {VERSION}")
     else:
         new = prefix + START + "\n" + target + END + suffix
-        reason = "已知旧模板，可同步" if lines[2] == VERSION else "已知旧模板，可同步（同步后需人工更新版本标）"
+        reason = "已知旧模板，可同步" if lines[2] == CONSTITUTION else "已知旧模板，可同步（同步后需人工更新版本标）"
         bucket, action, status = "AUTO", "sync", STATUS_OLD_MARKED
     return Row(directory, name, bucket, reason, action, raw, new.replace("\n", nl).encode(), status=status)
 
