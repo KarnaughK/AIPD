@@ -10,6 +10,7 @@ REPO_LEARN_SKILL="$REPO_ROOT/.agents/skills/aipd-learn"
 EXPECTED_SKILLS=(
     aipd-init
     aipd-case
+    aipd-council
     aipd-git-push
     aipd-inbox
     aipd-leader
@@ -82,7 +83,7 @@ check_shared_copies() {
             fail "$skill project-state 与 shared 不一致"
         fi
     done
-    for skill in aipd-git-push aipd-orcabot-init aipd-orcabot-brief; do
+    for skill in aipd-git-push aipd-orcabot-init aipd-orcabot-brief aipd-council; do
         if [ -f "$SKILLS_ROOT/$skill/references/updates/catalog.json" ] \
             || [ -f "$SKILLS_ROOT/$skill/references/workspace/project-state.md" ]; then
             fail "$skill 不应带 shared 副本"
@@ -124,7 +125,7 @@ check_on_demand() {
         fail "aipd-leader SKILL.md 常驻正文仍有别家调度细节"
     fi
     local skill
-    for skill in aipd-init aipd-inbox aipd-update aipd-okr aipd-mermaid aipd-weave aipd-git-push aipd-orcabot-init aipd-orcabot-brief; do
+    for skill in aipd-init aipd-inbox aipd-update aipd-okr aipd-mermaid aipd-weave aipd-git-push aipd-orcabot-init aipd-orcabot-brief aipd-council; do
         if [ -d "$SKILLS_ROOT/$skill/runtime" ] || [ -d "$SKILLS_ROOT/$skill/agent-guide" ]; then
             fail "$skill 不应有空的按需目录"
         fi

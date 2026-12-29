@@ -17,7 +17,8 @@ aipd_public_skills() {
         aipd-weave \
         aipd-git-push \
         aipd-orcabot-init \
-        aipd-orcabot-brief
+        aipd-orcabot-brief \
+        aipd-council
 }
 
 aipd_known_skill_dirs() {
